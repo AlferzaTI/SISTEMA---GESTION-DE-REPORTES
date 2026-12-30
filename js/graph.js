@@ -1,18 +1,42 @@
+
 window.GraphService = (() => {
 
   const cfg = () => window.APP_CONFIG;
 
   const base = () => cfg().graph.baseUrl;
 
+  // =========================================================
+  // UTILIDADES
+  // =========================================================
+
   function encodePath(path) {
-    return String(path)
+    return String(path || "")
       .split("/")
       .filter(Boolean)
       .map(segment => encodeURIComponent(segment))
       .join("/");
   }
 
+  function normalizeName(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\\/g, "/")
+      .replace(/\/+$/, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function getErrorMessage(error) {
+    return error?.message || String(error);
+  }
+
+  // =========================================================
+  // PETICIONES A MICROSOFT GRAPH
+  // =========================================================
+
   async function request(path, options = {}, scopes = cfg().graph.scopes) {
+
     const token = await AuthService.getToken(scopes);
 
     if (!token) {
@@ -44,6 +68,7 @@ window.GraphService = (() => {
     });
 
     if (!response.ok) {
+
       let detail = "";
 
       try {
@@ -73,10 +98,12 @@ window.GraphService = (() => {
   }
 
   async function requestAllPages(path) {
+
     let nextUrl = path;
     const results = [];
 
     while (nextUrl) {
+
       const data = await request(nextUrl);
 
       results.push(...(data.value || []));
@@ -87,7 +114,12 @@ window.GraphService = (() => {
     return results;
   }
 
+  // =========================================================
+  // RESOLVER SITIO SHAREPOINT
+  // =========================================================
+
   async function resolveSite() {
+
     if (cfg().sharepoint.siteId) {
       return cfg().sharepoint.siteId;
     }
@@ -97,7 +129,7 @@ window.GraphService = (() => {
 
     if (!host || !sitePath) {
       throw new Error(
-        "Completa la configuración del sitio SharePoint."
+        "Completa hostname y sitePath en config.js."
       );
     }
 
@@ -105,12 +137,25 @@ window.GraphService = (() => {
       `/sites/${host}:${sitePath}`
     );
 
+    if (!data.id) {
+      throw new Error(
+        "Microsoft Graph no devolvió el identificador del sitio TI."
+      );
+    }
+
     cfg().sharepoint.siteId = data.id;
+
+    console.log("Sitio SharePoint identificado:", data);
 
     return data.id;
   }
 
+  // =========================================================
+  // RESOLVER BIBLIOTECA DOCUMENTOS COMPARTIDOS
+  // =========================================================
+
   async function resolveDrive() {
+
     if (cfg().sharepoint.driveId) {
       return cfg().sharepoint.driveId;
     }
@@ -118,27 +163,108 @@ window.GraphService = (() => {
     const siteId = await resolveSite();
 
     const drives = await requestAllPages(
-      `/sites/${siteId}/drives`
+      `/sites/${siteId}/drives?$select=id,name,webUrl,driveType`
     );
 
-    const drive = drives.find(
-      item =>
-        item.name?.toLowerCase() ===
-        cfg().sharepoint.driveName.toLowerCase()
-    );
+    if (!drives.length) {
+      throw new Error(
+        "Microsoft Graph no devolvió bibliotecas para el sitio TI. " +
+        "Comprueba los permisos de SharePoint y el acceso de tu cuenta."
+      );
+    }
+
+    const configuredName =
+      cfg().sharepoint.driveName || "Documentos compartidos";
+
+    const aliases = [
+      configuredName,
+      "Documentos compartidos",
+      "Shared Documents",
+      "Documents"
+    ].map(normalizeName);
+
+    // También se comprueba la URL real de la biblioteca.
+    const expectedFolder = normalizeName(configuredName);
+
+    let drive = drives.find(item => {
+
+      const driveName = normalizeName(item.name);
+
+      const url = decodeURIComponent(
+        String(item.webUrl || "")
+      );
+
+      const urlParts = normalizeName(url)
+        .split("/")
+        .filter(Boolean);
+
+      const urlLastPart = urlParts[urlParts.length - 1] || "";
+
+      return (
+        aliases.includes(driveName) ||
+        urlLastPart === expectedFolder
+      );
+    });
+
+    // Si no hay coincidencia, se comprueba si alguna URL
+    // contiene exactamente el nombre configurado.
+    if (!drive) {
+
+      drive = drives.find(item => {
+
+        const url = normalizeName(
+          decodeURIComponent(item.webUrl || "")
+        );
+
+        return url.includes(`/${expectedFolder}`);
+      });
+    }
 
     if (!drive) {
+
+      const available = drives.map(item => ({
+        nombre: item.name,
+        tipo: item.driveType,
+        url: item.webUrl,
+        id: item.id
+      }));
+
+      console.error(
+        "Bibliotecas disponibles en SharePoint:",
+        available
+      );
+
       throw new Error(
-        `No se encontró la biblioteca "${cfg().sharepoint.driveName}". Verifica que exista y que tu cuenta tenga acceso.`
+        `No se encontró la biblioteca "${configuredName}". ` +
+        `Bibliotecas detectadas: ${
+          drives.map(d => d.name).join(", ")
+        }. Revisa el nombre en config.js.`
+      );
+    }
+
+    if (drive.driveType !== "documentLibrary") {
+      throw new Error(
+        `La biblioteca "${drive.name}" no es una biblioteca de documentos.`
       );
     }
 
     cfg().sharepoint.driveId = drive.id;
 
+    console.log("Biblioteca SharePoint identificada:", {
+      nombre: drive.name,
+      id: drive.id,
+      url: drive.webUrl
+    });
+
     return drive.id;
   }
 
+  // =========================================================
+  // RESOLVER LISTAS SHAREPOINT
+  // =========================================================
+
   async function resolveList(listName, configuredId = "") {
+
     if (configuredId) {
       return configuredId;
     }
@@ -149,17 +275,29 @@ window.GraphService = (() => {
       `/sites/${siteId}/lists?$select=id,displayName,name`
     );
 
-    const target = lists.find(
-      list =>
-        list.displayName?.toLowerCase() ===
-          listName.toLowerCase() ||
-        list.name?.toLowerCase() ===
-          listName.toLowerCase()
-    );
+    const target = lists.find(list => {
+
+      return (
+        normalizeName(list.displayName) === normalizeName(listName) ||
+        normalizeName(list.name) === normalizeName(listName)
+      );
+
+    });
 
     if (!target) {
+
+      console.error(
+        "Listas disponibles:",
+        lists.map(list => ({
+          displayName: list.displayName,
+          name: list.name,
+          id: list.id
+        }))
+      );
+
       throw new Error(
-        `No se encontró la lista "${listName}" en SharePoint. Debes crearla antes de registrar reportes.`
+        `No se encontró la lista "${listName}" en SharePoint. ` +
+        "Debes crearla o verificar su nombre."
       );
     }
 
@@ -167,6 +305,7 @@ window.GraphService = (() => {
   }
 
   async function resolveReportsList() {
+
     const id = await resolveList(
       cfg().sharepoint.reportsListName,
       cfg().sharepoint.reportsListId
@@ -177,13 +316,23 @@ window.GraphService = (() => {
     return id;
   }
 
+  // =========================================================
+  // USUARIO ACTUAL
+  // =========================================================
+
   async function getCurrentUser() {
+
     return request(
       "/me?$select=id,displayName,mail,userPrincipalName"
     );
   }
 
+  // =========================================================
+  // REPORTES
+  // =========================================================
+
   async function listReports() {
+
     if (cfg().demoMode) {
       return window.DemoData?.reports || [];
     }
@@ -203,12 +352,15 @@ window.GraphService = (() => {
         lastModifiedDateTime: item.lastModifiedDateTime
       }))
       .sort((a, b) => {
+
         return new Date(b.createdDateTime || 0) -
           new Date(a.createdDateTime || 0);
+
       });
   }
 
   async function createReportRecord(fields) {
+
     const siteId = await resolveSite();
     const listId = await resolveReportsList();
 
@@ -221,16 +373,22 @@ window.GraphService = (() => {
     );
   }
 
+  // =========================================================
+  // CREAR CARPETAS AUTOMÁTICAMENTE
+  // =========================================================
+
   async function createFolderIfMissing(folderPath) {
+
     const driveId = await resolveDrive();
 
-    const segments = String(folderPath)
+    const segments = String(folderPath || "")
       .split("/")
       .filter(Boolean);
 
     let currentPath = "";
 
     for (const segment of segments) {
+
       currentPath = currentPath
         ? `${currentPath}/${segment}`
         : segment;
@@ -238,12 +396,15 @@ window.GraphService = (() => {
       const encoded = encodePath(currentPath);
 
       try {
+
+        // Comprobar si la carpeta ya existe.
         await request(
           `/drives/${driveId}/root:/${encoded}`
         );
 
       } catch (error) {
-        if (!error.message.includes("(404)")) {
+
+        if (!getErrorMessage(error).includes("(404)")) {
           throw error;
         }
 
@@ -259,6 +420,7 @@ window.GraphService = (() => {
           : `/drives/${driveId}/root/children`;
 
         try {
+
           await request(endpoint, {
             method: "POST",
             body: JSON.stringify({
@@ -269,9 +431,10 @@ window.GraphService = (() => {
           });
 
         } catch (createError) {
+
           // Si otra operación creó la carpeta simultáneamente,
-          // se comprueba que realmente exista.
-          if (!createError.message.includes("(409)")) {
+          // comprobar que realmente exista.
+          if (!getErrorMessage(createError).includes("(409)")) {
             throw createError;
           }
 
@@ -283,7 +446,16 @@ window.GraphService = (() => {
     }
   }
 
-  async function uploadFile(file, relativeFolder, onProgress) {
+  // =========================================================
+  // SUBIR ARCHIVOS A SHAREPOINT
+  // =========================================================
+
+  async function uploadFile(file, relativeFolder = "", onProgress) {
+
+    if (!file || !(file instanceof Blob)) {
+      throw new Error("El archivo seleccionado no es válido.");
+    }
+
     const driveId = await resolveDrive();
 
     const safeName = file.name.replace(
@@ -295,6 +467,9 @@ window.GraphService = (() => {
       cfg().sharepoint.rootFolder,
       relativeFolder
     ].filter(Boolean).join("/");
+
+    // Asegurar que la carpeta raíz y sus subcarpetas existan.
+    await createFolderIfMissing(folder);
 
     const encodedFolder = encodePath(folder);
     const encodedName = encodeURIComponent(safeName);
@@ -314,13 +489,20 @@ window.GraphService = (() => {
 
     const uploadUrl = session.uploadUrl;
 
-    // 5 MiB equivale a un múltiplo de 320 KiB.
+    if (!uploadUrl) {
+      throw new Error(
+        "Microsoft Graph no devolvió la URL de carga del archivo."
+      );
+    }
+
+    // 5 MiB es múltiplo de 320 KiB.
     const chunkSize = 5 * 1024 * 1024;
 
     let start = 0;
     let uploadedItem = null;
 
     while (start < file.size) {
+
       const end = Math.min(
         start + chunkSize,
         file.size
@@ -329,7 +511,7 @@ window.GraphService = (() => {
       const chunk = file.slice(start, end);
 
       // La URL de carga ya está autorizada por Microsoft.
-      // No se envía el token de Graph a esta petición.
+      // No enviar el token Graph a esta petición.
       const response = await fetch(uploadUrl, {
         method: "PUT",
         headers: {
@@ -340,6 +522,7 @@ window.GraphService = (() => {
       });
 
       if (!response.ok && response.status !== 202) {
+
         let message = response.statusText;
 
         try {
@@ -362,9 +545,11 @@ window.GraphService = (() => {
       start = end;
 
       if (typeof onProgress === "function") {
+
         onProgress(
           Math.round((start / file.size) * 100)
         );
+
       }
     }
 
@@ -374,7 +559,12 @@ window.GraphService = (() => {
     };
   }
 
+  // =========================================================
+  // VISTA PREVIA
+  // =========================================================
+
   async function getPreview(itemId) {
+
     const driveId = await resolveDrive();
 
     return request(
@@ -386,11 +576,16 @@ window.GraphService = (() => {
     );
   }
 
+  // =========================================================
+  // ACTUALIZAR ESTADO DE REPORTE
+  // =========================================================
+
   async function updateReportStatus(
     itemId,
     status,
     observation = ""
   ) {
+
     const siteId = await resolveSite();
     const listId = await resolveReportsList();
 
@@ -406,11 +601,21 @@ window.GraphService = (() => {
     );
   }
 
+  // =========================================================
+  // LISTAR ARCHIVOS DE SHAREPOINT
+  // =========================================================
+
   async function listDriveFiles(folderPath = "") {
+
     const driveId = await resolveDrive();
 
-    const endpoint = folderPath
-      ? `/drives/${driveId}/root:/${encodePath(folderPath)}:/children`
+    const fullPath = [
+      cfg().sharepoint.rootFolder,
+      folderPath
+    ].filter(Boolean).join("/");
+
+    const endpoint = fullPath
+      ? `/drives/${driveId}/root:/${encodePath(fullPath)}:/children`
       : `/drives/${driveId}/root/children`;
 
     return requestAllPages(
@@ -418,21 +623,34 @@ window.GraphService = (() => {
     );
   }
 
+  // =========================================================
+  // EXPORTAR FUNCIONES
+  // =========================================================
+
   return {
+
     request,
     requestAllPages,
+
     resolveSite,
     resolveDrive,
+
     resolveList,
     resolveReportsList,
+
     getCurrentUser,
+
     listReports,
     createReportRecord,
+
     createFolderIfMissing,
     uploadFile,
+
     getPreview,
     updateReportStatus,
+
     listDriveFiles
+
   };
 
 })();
