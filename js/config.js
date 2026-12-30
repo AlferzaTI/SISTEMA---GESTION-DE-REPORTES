@@ -15,12 +15,13 @@ window.APP_CONFIG = {
   },
 
   auth: {
-    clientId: "1bad989a-2105-4e2a-b2e7-0d8a60e845d3",
-    authority: "https://login.microsoftonline.com/dbab984f-4bb1-4b60-9dff-da59f54acdf1",
-    redirectUri: window.location.origin + window.location.pathname,
-    postLogoutRedirectUri: window.location.origin + window.location.pathname
-  },
+      clientId: "1bad989a-2105-4e2a-b2e7-0d8a60e845d3",
+      authority: "https://login.microsoftonline.com/dbab984f-4bb1-4b60-9dff-da59f54acdf1",
 
+      redirectUri: window.location.origin + window.location.pathname,
+
+      postLogoutRedirectUri: window.location.origin + window.location.pathname
+  },
   graph: {
     baseUrl: "https://graph.microsoft.com/v1.0",
     scopes: [
