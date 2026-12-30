@@ -31,7 +31,7 @@ window.AuthService = (() => {
     if (initialized) {
       return {
         configured: true,
-        account
+        accounts
       };
     }
 

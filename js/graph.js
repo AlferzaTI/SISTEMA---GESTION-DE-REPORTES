@@ -595,7 +595,7 @@ window.GraphService = (() => {
         method: "PATCH",
         body: JSON.stringify({
           Estado: status,
-          Observaciones: observation
+          Descripcion: observation
         })
       }
     );
