@@ -4,205 +4,1111 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#102a56" />
+
   <title>ALFERZA | Gestión de Reportes</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
   <link rel="stylesheet" href="css/styles.css" />
+
   <script src="https://alcdn.msauth.net/browser/5.0.1/js/msal-browser.min.js"></script>
 </head>
+
 <body>
+
+  <!-- LOGIN -->
   <div id="loginScreen" class="login-screen">
     <div class="login-card">
-      <div class="brand-mark"><i class="fa-solid fa-layer-group"></i></div>
-      <div class="login-brand">ALFERZA<span>GESTIÓN DE REPORTES</span></div>
+
+      <div class="brand-mark">
+        <i class="fa-solid fa-layer-group"></i>
+      </div>
+
+      <div class="login-brand">
+        ALFERZA
+        <span>GESTIÓN DE REPORTES</span>
+      </div>
+
       <h1>Centralización de información</h1>
-      <p>Accede con tu cuenta institucional para consultar y gestionar los reportes de la organización.</p>
-      <button id="loginBtn" class="btn btn-primary btn-wide"><i class="fa-brands fa-microsoft"></i> Iniciar sesión con Microsoft</button>
+
+      <p>
+        Accede con tu cuenta institucional para consultar y gestionar
+        los reportes de la organización.
+      </p>
+
+      <button id="loginBtn" class="btn btn-primary btn-wide">
+        <i class="fa-brands fa-microsoft"></i>
+        Iniciar sesión con Microsoft
+      </button>
+
       <div id="loginError" class="form-error"></div>
+
       <small>Acceso exclusivo para usuarios autorizados.</small>
+
     </div>
   </div>
 
+
+  <!-- APLICACIÓN -->
   <div id="appShell" class="app-shell hidden">
+
+    <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
+
       <div class="sidebar-brand">
-        <div class="brand-mark small"><i class="fa-solid fa-layer-group"></i></div>
-        <div class="brand-text">ALFERZA<span>GESTIÓN DE REPORTES</span></div>
-        <button id="sidebarClose" class="icon-btn mobile-only" aria-label="Cerrar menú"><i class="fa-solid fa-xmark"></i></button>
+
+        <div class="brand-mark small">
+          <i class="fa-solid fa-layer-group"></i>
+        </div>
+
+        <div class="brand-text">
+          ALFERZA
+          <span>GESTIÓN DE REPORTES</span>
+        </div>
+
+        <button
+          id="sidebarClose"
+          class="icon-btn mobile-only"
+          aria-label="Cerrar menú">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+
       </div>
+
       <div class="nav-caption">GENERAL</div>
+
       <nav class="side-nav">
-        <button class="nav-item active" data-view="dashboard"><i class="fa-solid fa-chart-pie"></i><span>Panel principal</span></button>
-        <button class="nav-item" data-view="reports"><i class="fa-regular fa-folder-open"></i><span>Reportes</span></button>
-        <button class="nav-item" data-view="upload"><i class="fa-solid fa-cloud-arrow-up"></i><span>Presentar reporte</span></button>
-        <button class="nav-item" data-view="calendar"><i class="fa-regular fa-calendar-days"></i><span>Calendario de entregas</span></button>
-        <button class="nav-item" data-view="review"><i class="fa-solid fa-clipboard-check"></i><span>Revisión y aprobación</span><span id="reviewBadge" class="nav-badge">0</span></button>
-        <button class="nav-item" data-view="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Histórico</span></button>
+
+        <button class="nav-item active" data-view="dashboard">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span>Panel principal</span>
+        </button>
+
+        <button class="nav-item" data-view="reports">
+          <i class="fa-regular fa-folder-open"></i>
+          <span>Reportes</span>
+        </button>
+
+        <button class="nav-item" data-view="upload">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>Presentar reporte</span>
+        </button>
+
+        <button class="nav-item" data-view="calendar">
+          <i class="fa-regular fa-calendar-days"></i>
+          <span>Calendario de entregas</span>
+        </button>
+
+        <button class="nav-item" data-view="review">
+          <i class="fa-solid fa-clipboard-check"></i>
+          <span>Revisión y aprobación</span>
+          <span id="reviewBadge" class="nav-badge">0</span>
+        </button>
+
+        <button class="nav-item" data-view="history">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>Histórico</span>
+        </button>
+
       </nav>
-      <div class="nav-caption nav-caption-spaced">ANÁLISIS</div>
+
+
+      <div class="nav-caption nav-caption-spaced">
+        ANÁLISIS
+      </div>
+
       <nav class="side-nav">
-        <button class="nav-item" data-view="indicators"><i class="fa-solid fa-chart-line"></i><span>Indicadores</span></button>
+
+        <button class="nav-item" data-view="indicators">
+          <i class="fa-solid fa-chart-line"></i>
+          <span>Indicadores</span>
+        </button>
+
       </nav>
+
+
       <div class="sidebar-bottom">
+
         <div class="nav-caption">SISTEMA</div>
-        <button class="nav-item" data-view="notifications"><i class="fa-regular fa-bell"></i><span>Notificaciones</span></button>
-        <button class="nav-item" data-view="admin"><i class="fa-solid fa-sliders"></i><span>Administración</span></button>
+
+        <button class="nav-item" data-view="notifications">
+          <i class="fa-regular fa-bell"></i>
+          <span>Notificaciones</span>
+        </button>
+
+        <button class="nav-item" data-view="admin">
+          <i class="fa-solid fa-sliders"></i>
+          <span>Administración</span>
+        </button>
+
         <div class="sidebar-footer">
           <div class="status-dot"></div>
           <span>Conectado a Microsoft 365</span>
         </div>
+
       </div>
+
     </aside>
 
+
+    <!-- CONTENIDO PRINCIPAL -->
     <main class="main-area">
+
+      <!-- TOPBAR -->
       <header class="topbar">
+
         <div class="topbar-left">
-          <button id="menuToggle" class="icon-btn mobile-only" aria-label="Abrir menú"><i class="fa-solid fa-bars"></i></button>
-          <div class="breadcrumb">ALFERZA <i class="fa-solid fa-chevron-right"></i> <strong id="breadcrumbCurrent">Panel principal</strong></div>
-        </div>
-        <div class="topbar-right">
-          <div class="period-control"><i class="fa-regular fa-calendar"></i><select id="globalPeriod" aria-label="Periodo"><option value="2026-12">Diciembre 2026</option><option value="2027-01">Enero 2027</option><option value="2026-11">Noviembre 2026</option></select></div>
-          <button class="icon-btn notification-trigger" data-view="notifications" aria-label="Notificaciones"><i class="fa-regular fa-bell"></i><span class="notification-dot"></span></button>
-          <div class="user-menu">
-            <div class="avatar" id="userAvatar">U</div>
-            <div class="user-meta"><strong id="userName">Usuario</strong><span id="userEmail">usuario@alferza.pe</span></div>
-            <button id="logoutBtn" class="icon-btn" title="Cerrar sesión"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+
+          <button
+            id="menuToggle"
+            class="icon-btn mobile-only"
+            aria-label="Abrir menú">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+
+          <div class="breadcrumb">
+            ALFERZA
+            <i class="fa-solid fa-chevron-right"></i>
+            <strong id="breadcrumbCurrent">Panel principal</strong>
           </div>
+
         </div>
+
+
+        <div class="topbar-right">
+
+          <div class="period-control">
+            <i class="fa-regular fa-calendar"></i>
+
+            <select id="globalPeriod" aria-label="Periodo">
+              <option value="2026-12">Diciembre 2026</option>
+              <option value="2027-01">Enero 2027</option>
+              <option value="2026-11">Noviembre 2026</option>
+            </select>
+          </div>
+
+          <button
+            class="icon-btn notification-trigger"
+            data-view="notifications"
+            aria-label="Notificaciones">
+            <i class="fa-regular fa-bell"></i>
+            <span class="notification-dot"></span>
+          </button>
+
+          <div class="user-menu">
+
+            <div class="avatar" id="userAvatar">U</div>
+
+            <div class="user-meta">
+              <strong id="userName">Usuario</strong>
+              <span id="userEmail">usuario@alferza.pe</span>
+            </div>
+
+            <button
+              id="logoutBtn"
+              class="icon-btn"
+              title="Cerrar sesión">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            </button>
+
+          </div>
+
+        </div>
+
       </header>
 
+
+      <!-- VISTAS -->
       <div class="content-wrap">
+
+
+        <!-- PANEL PRINCIPAL -->
         <section id="view-dashboard" class="view active">
+
           <div class="page-heading">
-            <div><div class="eyebrow">RESUMEN EJECUTIVO</div><h1>Panel principal</h1><p>Supervisa la presentación y el estado de los reportes institucionales.</p></div>
-            <button class="btn btn-primary" data-view="upload"><i class="fa-solid fa-plus"></i> Presentar reporte</button>
-          </div>
-          <div class="kpi-grid">
-            <article class="kpi-card"><div class="kpi-top"><span>Reportes esperados</span><span class="kpi-icon navy"><i class="fa-regular fa-file-lines"></i></span></div><strong id="kpiExpected">—</strong><small>Según programación del periodo</small></article>
-            <article class="kpi-card"><div class="kpi-top"><span>Reportes recibidos</span><span class="kpi-icon blue"><i class="fa-solid fa-inbox"></i></span></div><strong id="kpiReceived">—</strong><small id="kpiReceivedHint">Documentos registrados</small></article>
-            <article class="kpi-card"><div class="kpi-top"><span>Pendientes</span><span class="kpi-icon amber"><i class="fa-regular fa-clock"></i></span></div><strong id="kpiPending">—</strong><small>Entregas aún no registradas</small></article>
-            <article class="kpi-card"><div class="kpi-top"><span>En revisión</span><span class="kpi-icon violet"><i class="fa-solid fa-magnifying-glass"></i></span></div><strong id="kpiReview">—</strong><small>Requieren evaluación</small></article>
-          </div>
-          <div class="dashboard-grid">
-            <article class="panel compliance-panel">
-              <div class="panel-heading"><div><h2>Cumplimiento de entregas</h2><p>Avance de presentación por área</p></div><span class="subtle-tag" id="dashboardPeriodLabel">Periodo seleccionado</span></div>
-              <div class="compliance-summary"><strong id="compliancePercent">—%</strong><span id="complianceCount">—</span></div>
-              <div class="progress-track"><div id="complianceBar" class="progress-fill" style="width:0%"></div></div>
-              <div id="departmentProgress" class="department-progress"><div class="empty-state compact">Configura la conexión para cargar los datos.</div></div>
-            </article>
-            <article class="panel activity-panel">
-              <div class="panel-heading"><div><h2>Actividad reciente</h2><p>Últimos movimientos registrados</p></div><button class="text-btn" data-view="reports">Ver reportes</button></div>
-              <div id="recentActivity" class="activity-list"><div class="empty-state compact">No hay actividad disponible.</div></div>
-            </article>
-          </div>
-          <article class="panel table-panel">
-            <div class="panel-heading"><div><h2>Últimos reportes presentados</h2><p>Documentos registrados recientemente</p></div><button class="text-btn" data-view="reports">Ver todos <i class="fa-solid fa-arrow-right"></i></button></div>
-            <div class="table-wrap"><table><thead><tr><th>REPORTE</th><th>ÁREA</th><th>PERIODO</th><th>FECHA</th><th>ESTADO</th><th></th></tr></thead><tbody id="dashboardReports"><tr><td colspan="6" class="table-empty">Conecta SharePoint para visualizar los reportes.</td></tr></tbody></table></div>
-          </article>
-        </section>
 
-        <section id="view-reports" class="view">
-          <div class="page-heading"><div><div class="eyebrow">GESTIÓN DOCUMENTAL</div><h1>Reportes</h1><p>Consulta los documentos presentados por las diferentes áreas.</p></div><button class="btn btn-primary" data-view="upload"><i class="fa-solid fa-plus"></i> Nuevo reporte</button></div>
-          <article class="panel">
-            <div class="filter-bar">
-              <div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="reportSearch" type="search" placeholder="Buscar por título, código o responsable..."></div>
-              <select id="areaFilter"><option value="">Todas las áreas</option></select>
-              <select id="statusFilter"><option value="">Todos los estados</option><option>Presentado</option><option>En revisión</option><option>Observado</option><option>Aprobado</option></select>
-              <select id="yearFilter"><option value="">Todos los años</option><option>2027</option><option>2026</option><option>2025</option></select>
+            <div>
+              <div class="eyebrow">RESUMEN EJECUTIVO</div>
+              <h1>Panel principal</h1>
+              <p>
+                Supervisa la presentación y el estado de los reportes institucionales.
+              </p>
             </div>
-            <div class="table-wrap"><table><thead><tr><th>CÓDIGO / REPORTE</th><th>ÁREA</th><th>RESPONSABLE</th><th>PERIODO</th><th>FECHA DE ENVÍO</th><th>ESTADO</th><th></th></tr></thead><tbody id="reportsTable"><tr><td colspan="7" class="table-empty">No hay reportes cargados.</td></tr></tbody></table></div>
-            <div class="table-footer"><span id="reportCount">0 reportes</span><span>Los resultados respetan los permisos de SharePoint.</span></div>
-          </article>
-        </section>
 
-        <section id="view-upload" class="view">
-          <div class="page-heading"><div><div class="eyebrow">NUEVA ENTREGA</div><h1>Presentar reporte</h1><p>Registra la entrega y adjunta el documento elaborado por tu área.</p></div></div>
-          <div class="form-layout">
-            <form id="uploadForm" class="panel upload-form">
-              <div class="form-section-title"><span class="section-number">01</span><div><h2>Información del reporte</h2><p>Completa los datos generales de la entrega.</p></div></div>
-              <div class="form-grid">
-                <label class="field"><span>Área responsable <b>*</b></span><select id="uploadArea" required><option value="">Seleccionar área</option></select></label>
-                <label class="field"><span>Periodo del reporte <b>*</b></span><input id="uploadPeriod" type="month" required value="2026-12"></label>
-                <label class="field full"><span>Título del reporte <b>*</b></span><input id="uploadTitle" type="text" required maxlength="180" placeholder="Ej. Informe mensual de actividades de TI"></label>
-                <label class="field full"><span>Descripción / observaciones</span><textarea id="uploadDescription" rows="3" maxlength="1000" placeholder="Breve descripción del contenido del reporte..."></textarea></label>
+            <button class="btn btn-primary" data-view="upload">
+              <i class="fa-solid fa-plus"></i>
+              Presentar reporte
+            </button>
+
+          </div>
+
+
+          <div class="kpi-grid">
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span>Reportes esperados</span>
+                <span class="kpi-icon navy">
+                  <i class="fa-regular fa-file-lines"></i>
+                </span>
               </div>
+              <strong id="kpiExpected">—</strong>
+              <small>Según programación del periodo</small>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span>Reportes recibidos</span>
+                <span class="kpi-icon blue">
+                  <i class="fa-solid fa-inbox"></i>
+                </span>
+              </div>
+              <strong id="kpiReceived">—</strong>
+              <small id="kpiReceivedHint">Documentos registrados</small>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span>Pendientes</span>
+                <span class="kpi-icon amber">
+                  <i class="fa-regular fa-clock"></i>
+                </span>
+              </div>
+              <strong id="kpiPending">—</strong>
+              <small>Entregas aún no registradas</small>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span>En revisión</span>
+                <span class="kpi-icon violet">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </span>
+              </div>
+              <strong id="kpiReview">—</strong>
+              <small>Requieren evaluación</small>
+            </article>
+
+          </div>
+
+
+          <div class="dashboard-grid">
+
+            <article class="panel compliance-panel">
+
+              <div class="panel-heading">
+                <div>
+                  <h2>Cumplimiento de entregas</h2>
+                  <p>Avance de presentación por área</p>
+                </div>
+
+                <span class="subtle-tag" id="dashboardPeriodLabel">
+                  Periodo seleccionado
+                </span>
+              </div>
+
+              <div class="compliance-summary">
+                <strong id="compliancePercent">—%</strong>
+                <span id="complianceCount">—</span>
+              </div>
+
+              <div class="progress-track">
+                <div
+                  id="complianceBar"
+                  class="progress-fill"
+                  style="width:0%">
+                </div>
+              </div>
+
+              <div id="departmentProgress" class="department-progress">
+                <div class="empty-state compact">
+                  Configura la conexión para cargar los datos.
+                </div>
+              </div>
+
+            </article>
+
+
+            <article class="panel activity-panel">
+
+              <div class="panel-heading">
+                <div>
+                  <h2>Actividad reciente</h2>
+                  <p>Últimos movimientos registrados</p>
+                </div>
+
+                <button class="text-btn" data-view="reports">
+                  Ver reportes
+                </button>
+              </div>
+
+              <div id="recentActivity" class="activity-list">
+                <div class="empty-state compact">
+                  No hay actividad disponible.
+                </div>
+              </div>
+
+            </article>
+
+          </div>
+
+
+          <article class="panel table-panel">
+
+            <div class="panel-heading">
+              <div>
+                <h2>Últimos reportes presentados</h2>
+                <p>Documentos registrados recientemente</p>
+              </div>
+
+              <button class="text-btn" data-view="reports">
+                Ver todos
+                <i class="fa-solid fa-arrow-right"></i>
+              </button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>REPORTE</th>
+                    <th>ÁREA</th>
+                    <th>PERIODO</th>
+                    <th>FECHA</th>
+                    <th>ESTADO</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody id="dashboardReports">
+                  <tr>
+                    <td colspan="6" class="table-empty">
+                      Conecta SharePoint para visualizar los reportes.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+          </article>
+
+        </section>
+
+
+        <!-- REPORTES -->
+        <section id="view-reports" class="view">
+
+          <div class="page-heading">
+
+            <div>
+              <div class="eyebrow">GESTIÓN DOCUMENTAL</div>
+              <h1>Reportes</h1>
+              <p>
+                Consulta los documentos presentados por las diferentes áreas.
+              </p>
+            </div>
+
+            <button class="btn btn-primary" data-view="upload">
+              <i class="fa-solid fa-plus"></i>
+              Nuevo reporte
+            </button>
+
+          </div>
+
+
+          <article class="panel">
+
+            <div class="filter-bar">
+
+              <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input
+                  id="reportSearch"
+                  type="search"
+                  placeholder="Buscar por título, código o responsable...">
+              </div>
+
+              <select id="areaFilter">
+                <option value="">Todas las áreas</option>
+              </select>
+
+              <select id="statusFilter">
+                <option value="">Todos los estados</option>
+                <option>Presentado</option>
+                <option>En revisión</option>
+                <option>Observado</option>
+                <option>Aprobado</option>
+              </select>
+
+              <select id="yearFilter">
+                <option value="">Todos los años</option>
+                <option>2027</option>
+                <option>2026</option>
+                <option>2025</option>
+              </select>
+
+            </div>
+
+
+            <div class="table-wrap">
+              <table>
+
+                <thead>
+                  <tr>
+                    <th>CÓDIGO / REPORTE</th>
+                    <th>ÁREA</th>
+                    <th>RESPONSABLE</th>
+                    <th>PERIODO</th>
+                    <th>FECHA DE ENVÍO</th>
+                    <th>ESTADO</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody id="reportsTable">
+                  <tr>
+                    <td colspan="7" class="table-empty">
+                      No hay reportes cargados.
+                    </td>
+                  </tr>
+                </tbody>
+
+              </table>
+            </div>
+
+
+            <div class="table-footer">
+              <span id="reportCount">0 reportes</span>
+              <span>Los resultados respetan los permisos de SharePoint.</span>
+            </div>
+
+          </article>
+
+        </section>
+
+
+        <!-- PRESENTAR REPORTE -->
+        <section id="view-upload" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">NUEVA ENTREGA</div>
+              <h1>Presentar reporte</h1>
+              <p>
+                Registra la entrega y adjunta el documento elaborado por tu área.
+              </p>
+            </div>
+          </div>
+
+
+          <div class="form-layout">
+
+            <form id="uploadForm" class="panel upload-form">
+
+              <div class="form-section-title">
+                <span class="section-number">01</span>
+                <div>
+                  <h2>Información del reporte</h2>
+                  <p>Completa los datos generales de la entrega.</p>
+                </div>
+              </div>
+
+
+              <div class="form-grid">
+
+                <label class="field">
+                  <span>Área responsable <b>*</b></span>
+                  <select id="uploadArea" required>
+                    <option value="">Seleccionar área</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>Periodo del reporte <b>*</b></span>
+                  <input
+                    id="uploadPeriod"
+                    type="month"
+                    required>
+                </label>
+
+                <label class="field full">
+                  <span>Título del reporte <b>*</b></span>
+                  <input
+                    id="uploadTitle"
+                    type="text"
+                    required
+                    maxlength="180"
+                    placeholder="Ej. Informe mensual de actividades de TI">
+                </label>
+
+                <label class="field full">
+                  <span>Descripción / observaciones</span>
+                  <textarea
+                    id="uploadDescription"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Breve descripción del contenido del reporte...">
+                  </textarea>
+                </label>
+
+              </div>
+
+
               <div class="form-divider"></div>
-              <div class="form-section-title"><span class="section-number">02</span><div><h2>Documentos adjuntos</h2><p>Adjunta el informe principal y sus anexos.</p></div></div>
+
+
+              <div class="form-section-title">
+                <span class="section-number">02</span>
+                <div>
+                  <h2>Documentos adjuntos</h2>
+                  <p>Adjunta el informe principal y sus anexos.</p>
+                </div>
+              </div>
+
+
               <label class="dropzone" id="dropzone" for="fileInput">
-                <input id="fileInput" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.csv" />
-                <span class="upload-cloud"><i class="fa-solid fa-cloud-arrow-up"></i></span>
-                <strong>Arrastra tus archivos aquí o <em>selecciona desde tu equipo</em></strong>
-                <small>PDF, Word, Excel, PowerPoint, CSV e imágenes. Máximo configurable.</small>
+
+                <input
+                  id="fileInput"
+                  type="file"
+                  multiple
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.csv">
+
+                <span class="upload-cloud">
+                  <i class="fa-solid fa-cloud-arrow-up"></i>
+                </span>
+
+                <strong>
+                  Arrastra tus archivos aquí o
+                  <em>selecciona desde tu equipo</em>
+                </strong>
+
+                <small>
+                  PDF, Word, Excel, PowerPoint, CSV e imágenes. Máximo configurable.
+                </small>
+
               </label>
+
+
               <div id="selectedFiles" class="selected-files"></div>
-              <div class="form-actions"><span class="required-note"><b>*</b> Campos obligatorios</span><div><button type="button" class="btn btn-outline" data-view="reports">Cancelar</button><button type="submit" class="btn btn-primary" id="submitReportBtn"><i class="fa-solid fa-paper-plane"></i> Registrar reporte</button></div></div>
-              <div id="uploadProgress" class="upload-progress hidden"><div class="progress-track"><div id="uploadProgressBar" class="progress-fill"></div></div><span id="uploadProgressText">Preparando carga...</span></div>
+
+
+              <div class="form-actions">
+
+                <span class="required-note">
+                  <b>*</b> Campos obligatorios
+                </span>
+
+                <div>
+
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    data-view="reports">
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="submit"
+                    class="btn btn-primary"
+                    id="submitReportBtn">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    Registrar reporte
+                  </button>
+
+                </div>
+
+              </div>
+
+
+              <div id="uploadProgress" class="upload-progress hidden">
+
+                <div class="progress-track">
+                  <div
+                    id="uploadProgressBar"
+                    class="progress-fill">
+                  </div>
+                </div>
+
+                <span id="uploadProgressText">
+                  Preparando carga...
+                </span>
+
+              </div>
+
             </form>
-            <aside class="panel upload-guidance"><div class="guidance-icon"><i class="fa-solid fa-circle-info"></i></div><h3>Consideraciones para la entrega</h3><ul><li>Utiliza el periodo al que corresponde la información.</li><li>Adjunta el informe original sin alterar su formato.</li><li>Incluye anexos o evidencias cuando corresponda.</li><li>Verifica que los archivos sean legibles antes de enviarlos.</li></ul><div class="guidance-note"><i class="fa-solid fa-shield-halved"></i><span>Los documentos se almacenarán en la biblioteca documental institucional de SharePoint.</span></div></aside>
+
+
+            <aside class="panel upload-guidance">
+
+              <div class="guidance-icon">
+                <i class="fa-solid fa-circle-info"></i>
+              </div>
+
+              <h3>Consideraciones para la entrega</h3>
+
+              <ul>
+                <li>Utiliza el periodo al que corresponde la información.</li>
+                <li>Adjunta el informe original sin alterar su formato.</li>
+                <li>Incluye anexos o evidencias cuando corresponda.</li>
+                <li>Verifica que los archivos sean legibles antes de enviarlos.</li>
+              </ul>
+
+              <div class="guidance-note">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span>
+                  Los documentos se almacenarán en la biblioteca documental institucional de SharePoint.
+                </span>
+              </div>
+
+            </aside>
+
           </div>
+
         </section>
 
+
+        <!-- CALENDARIO -->
         <section id="view-calendar" class="view">
-          <div class="page-heading"><div><div class="eyebrow">PLANIFICACIÓN</div><h1>Calendario de entregas</h1><p>Consulta las obligaciones de presentación por área y periodo.</p></div></div>
-          <article class="panel"><div class="panel-heading"><div><h2>Programación mensual</h2><p>La programación se administra desde SharePoint.</p></div><span class="subtle-tag">Vista inicial</span></div><div id="calendarContent" class="empty-state">Configura la lista de programación para visualizar las fechas límite.</div></article>
-        </section>
 
-        <section id="view-review" class="view">
-          <div class="page-heading"><div><div class="eyebrow">CONTROL DE CALIDAD</div><h1>Revisión y aprobación</h1><p>Evalúa los reportes presentados y registra observaciones.</p></div></div>
-          <article class="panel"><div class="panel-heading"><div><h2>Reportes por revisar</h2><p>Documentos que requieren una decisión de Jefatura.</p></div></div><div class="table-wrap"><table><thead><tr><th>REPORTE</th><th>ÁREA</th><th>RESPONSABLE</th><th>FECHA</th><th>ESTADO</th><th></th></tr></thead><tbody id="reviewTable"><tr><td colspan="6" class="table-empty">No hay reportes pendientes de revisión.</td></tr></tbody></table></div></article>
-        </section>
-
-        <section id="view-history" class="view">
-          <div class="page-heading"><div><div class="eyebrow">CONSULTA INSTITUCIONAL</div><h1>Histórico</h1><p>Recupera reportes de periodos anteriores.</p></div></div>
-          <article class="panel"><div class="filter-bar"><div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="historySearch" type="search" placeholder="Buscar en el histórico..."></div><select id="historyArea"><option value="">Todas las áreas</option></select><select id="historyYear"><option value="">Todos los años</option><option>2027</option><option>2026</option><option>2025</option></select></div><div class="table-wrap"><table><thead><tr><th>REPORTE</th><th>ÁREA</th><th>PERIODO</th><th>RESPONSABLE</th><th>ESTADO</th><th></th></tr></thead><tbody id="historyTable"><tr><td colspan="6" class="table-empty">No hay información histórica disponible.</td></tr></tbody></table></div></article>
-        </section>
-
-        <section id="view-indicators" class="view">
-          <div class="page-heading"><div><div class="eyebrow">ANÁLISIS DE GESTIÓN</div><h1>Indicadores</h1><p>Consulta los indicadores capturados y los informes Power BI autorizados.</p></div></div>
-          <div class="panel powerbi-panel"><div class="panel-heading"><div><h2>Panel Power BI</h2><p>Espacio para integrar informes de gestión publicados.</p></div><span class="subtle-tag">Integración configurable</span></div><div id="powerBiContainer" class="powerbi-placeholder"><div class="powerbi-symbol"><i class="fa-solid fa-chart-column"></i></div><h3>Informe de Power BI</h3><p>Configura el ID del informe, el grupo de trabajo y los permisos de Power BI para mostrarlo aquí.</p><button id="loadPowerBiBtn" class="btn btn-outline"><i class="fa-solid fa-plug"></i> Cargar informe configurado</button><small>Los informes privados requieren autenticación y permisos de Power BI.</small></div></div>
-        </section>
-
-        <section id="view-notifications" class="view">
-          <div class="page-heading"><div><div class="eyebrow">CENTRO DE AVISOS</div><h1>Notificaciones</h1><p>Alertas relacionadas con las entregas y revisiones.</p></div></div>
-          <article class="panel"><div id="notificationsContent" class="empty-state">No hay notificaciones disponibles.</div></article>
-        </section>
-
-        <section id="view-admin" class="view">
-          <div class="page-heading"><div><div class="eyebrow">CONFIGURACIÓN</div><h1>Administración</h1><p>Parámetros de conexión y estructura del sistema.</p></div></div>
-          <div class="admin-grid">
-            <article class="panel"><div class="panel-heading"><div><h2>Conexión con SharePoint</h2><p>Estado de la configuración actual.</p></div></div><div class="setting-row"><span>Tenant ID</span><code id="tenantStatus">No configurado</code></div><div class="setting-row"><span>Site ID</span><code id="siteStatus">No configurado</code></div><div class="setting-row"><span>Biblioteca</span><code id="driveStatus">No configurada</code></div><div class="setting-row"><span>Lista de reportes</span><code id="listStatus">No configurada</code></div><div class="admin-note">Edita <code>js/config.js</code> para completar los identificadores. No ingreses secretos de aplicación.</div></article>
-            <article class="panel"><div class="panel-heading"><div><h2>Áreas registradas</h2><p>Catálogo inicial editable en configuración.</p></div></div><div id="adminAreas" class="admin-area-list"></div></article>
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">PLANIFICACIÓN</div>
+              <h1>Calendario de entregas</h1>
+              <p>
+                Consulta las obligaciones de presentación por área y periodo.
+              </p>
+            </div>
           </div>
+
+          <article class="panel">
+
+            <div class="panel-heading">
+              <div>
+                <h2>Programación mensual</h2>
+                <p>La programación se administra desde SharePoint.</p>
+              </div>
+
+              <span class="subtle-tag">Vista inicial</span>
+            </div>
+
+            <div id="calendarContent" class="empty-state">
+              Configura la lista de programación para visualizar las fechas límite.
+            </div>
+
+          </article>
+
         </section>
+
+
+        <!-- REVISIÓN -->
+        <section id="view-review" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">CONTROL DE CALIDAD</div>
+              <h1>Revisión y aprobación</h1>
+              <p>
+                Evalúa los reportes presentados y registra observaciones.
+              </p>
+            </div>
+          </div>
+
+          <article class="panel">
+
+            <div class="panel-heading">
+              <div>
+                <h2>Reportes por revisar</h2>
+                <p>
+                  Documentos que requieren una decisión de Jefatura.
+                </p>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+
+              <table>
+
+                <thead>
+                  <tr>
+                    <th>REPORTE</th>
+                    <th>ÁREA</th>
+                    <th>RESPONSABLE</th>
+                    <th>FECHA</th>
+                    <th>ESTADO</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody id="reviewTable">
+                  <tr>
+                    <td colspan="6" class="table-empty">
+                      No hay reportes pendientes de revisión.
+                    </td>
+                  </tr>
+                </tbody>
+
+              </table>
+
+            </div>
+
+          </article>
+
+        </section>
+
+
+        <!-- HISTÓRICO -->
+        <section id="view-history" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">CONSULTA INSTITUCIONAL</div>
+              <h1>Histórico</h1>
+              <p>Recupera reportes de periodos anteriores.</p>
+            </div>
+          </div>
+
+          <article class="panel">
+
+            <div class="filter-bar">
+
+              <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input
+                  id="historySearch"
+                  type="search"
+                  placeholder="Buscar en el histórico...">
+              </div>
+
+              <select id="historyArea">
+                <option value="">Todas las áreas</option>
+              </select>
+
+              <select id="historyYear">
+                <option value="">Todos los años</option>
+                <option>2027</option>
+                <option>2026</option>
+                <option>2025</option>
+              </select>
+
+            </div>
+
+
+            <div class="table-wrap">
+
+              <table>
+
+                <thead>
+                  <tr>
+                    <th>REPORTE</th>
+                    <th>ÁREA</th>
+                    <th>PERIODO</th>
+                    <th>RESPONSABLE</th>
+                    <th>ESTADO</th>
+                    <th></th>
+                  </tr>
+                </thead>
+
+                <tbody id="historyTable">
+                  <tr>
+                    <td colspan="6" class="table-empty">
+                      No hay información histórica disponible.
+                    </td>
+                  </tr>
+                </tbody>
+
+              </table>
+
+            </div>
+
+          </article>
+
+        </section>
+
+
+        <!-- INDICADORES -->
+        <section id="view-indicators" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">ANÁLISIS DE GESTIÓN</div>
+              <h1>Indicadores</h1>
+              <p>
+                Consulta los indicadores capturados y los informes Power BI autorizados.
+              </p>
+            </div>
+          </div>
+
+          <div class="panel powerbi-panel">
+
+            <div class="panel-heading">
+              <div>
+                <h2>Panel Power BI</h2>
+                <p>
+                  Espacio para integrar informes de gestión publicados.
+                </p>
+              </div>
+
+              <span class="subtle-tag">Integración configurable</span>
+            </div>
+
+            <div id="powerBiContainer" class="powerbi-placeholder">
+
+              <div class="powerbi-symbol">
+                <i class="fa-solid fa-chart-column"></i>
+              </div>
+
+              <h3>Informe de Power BI</h3>
+
+              <p>
+                Configura el ID del informe, el grupo de trabajo y los permisos de Power BI para mostrarlo aquí.
+              </p>
+
+              <button
+                id="loadPowerBiBtn"
+                class="btn btn-outline">
+                <i class="fa-solid fa-plug"></i>
+                Cargar informe configurado
+              </button>
+
+              <small>
+                Los informes privados requieren autenticación y permisos de Power BI.
+              </small>
+
+            </div>
+
+          </div>
+
+        </section>
+
+
+        <!-- NOTIFICACIONES -->
+        <section id="view-notifications" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">CENTRO DE AVISOS</div>
+              <h1>Notificaciones</h1>
+              <p>
+                Alertas relacionadas con las entregas y revisiones.
+              </p>
+            </div>
+          </div>
+
+          <article class="panel">
+
+            <div id="notificationsContent" class="empty-state">
+              No hay notificaciones disponibles.
+            </div>
+
+          </article>
+
+        </section>
+
+
+        <!-- ADMINISTRACIÓN -->
+        <section id="view-admin" class="view">
+
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">CONFIGURACIÓN</div>
+              <h1>Administración</h1>
+              <p>
+                Parámetros de conexión y estructura del sistema.
+              </p>
+            </div>
+          </div>
+
+
+          <div class="admin-grid">
+
+            <article class="panel">
+
+              <div class="panel-heading">
+                <div>
+                  <h2>Conexión con SharePoint</h2>
+                  <p>Estado de la configuración actual.</p>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span>Tenant ID</span>
+                <code id="tenantStatus">No configurado</code>
+              </div>
+
+              <div class="setting-row">
+                <span>Site ID</span>
+                <code id="siteStatus">No configurado</code>
+              </div>
+
+              <div class="setting-row">
+                <span>Biblioteca</span>
+                <code id="driveStatus">No configurada</code>
+              </div>
+
+              <div class="setting-row">
+                <span>Lista de reportes</span>
+                <code id="listStatus">No configurada</code>
+              </div>
+
+              <div class="admin-note">
+                Edita <code>js/config.js</code> para completar los identificadores.
+                No ingreses secretos de aplicación.
+              </div>
+
+            </article>
+
+
+            <article class="panel">
+
+              <div class="panel-heading">
+                <div>
+                  <h2>Áreas registradas</h2>
+                  <p>Catálogo inicial editable en configuración.</p>
+                </div>
+              </div>
+
+              <div id="adminAreas" class="admin-area-list"></div>
+
+            </article>
+
+          </div>
+
+        </section>
+
       </div>
-      <footer class="app-footer"><span>ALFERZA · Gestión de Reportes</span><span>Plataforma interna de gestión documental</span></footer>
+
+
+      <!-- FOOTER -->
+      <footer class="app-footer">
+        <span>ALFERZA · Gestión de Reportes</span>
+        <span>Plataforma interna de gestión documental</span>
+      </footer>
+
     </main>
+
   </div>
 
-  <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+
+  <!-- MODAL VISTA PREVIA -->
+  <div
+    id="previewModal"
+    class="modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="previewTitle">
+
     <div class="modal-backdrop" data-close-modal></div>
+
     <div class="modal-dialog preview-dialog">
-      <div class="modal-header"><div><span class="eyebrow">VISUALIZACIÓN DOCUMENTAL</span><h2 id="previewTitle">Vista previa</h2><p id="previewMeta"></p></div><button class="icon-btn" data-close-modal aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
-      <div id="previewBody" class="preview-body"><div class="empty-state">Selecciona un documento.</div></div>
-      <div class="modal-footer"><a id="openOriginalLink" class="btn btn-outline" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir en SharePoint</a><button class="btn btn-primary" data-close-modal>Cerrar</button></div>
+
+      <div class="modal-header">
+
+        <div>
+          <span class="eyebrow">VISUALIZACIÓN DOCUMENTAL</span>
+          <h2 id="previewTitle">Vista previa</h2>
+          <p id="previewMeta"></p>
+        </div>
+
+        <button
+          class="icon-btn"
+          data-close-modal
+          aria-label="Cerrar">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+
+      </div>
+
+      <div id="previewBody" class="preview-body">
+        <div class="empty-state">
+          Selecciona un documento.
+        </div>
+      </div>
+
+      <div class="modal-footer">
+
+        <a
+          id="openOriginalLink"
+          class="btn btn-outline"
+          href="#"
+          target="_blank"
+          rel="noopener">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          Abrir en SharePoint
+        </a>
+
+        <button class="btn btn-primary" data-close-modal>
+          Cerrar
+        </button>
+
+      </div>
+
     </div>
+
   </div>
 
-  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+
+  <!-- MODAL DETALLE -->
+  <div
+    id="detailModal"
+    class="modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="detailTitle">
+
     <div class="modal-backdrop" data-close-modal></div>
+
     <div class="modal-dialog detail-dialog">
-      <div class="modal-header"><div><span class="eyebrow">DETALLE DE ENTREGA</span><h2 id="detailTitle">Reporte</h2><p id="detailSubtitle"></p></div><button class="icon-btn" data-close-modal><i class="fa-solid fa-xmark"></i></button></div>
+
+      <div class="modal-header">
+
+        <div>
+          <span class="eyebrow">DETALLE DE ENTREGA</span>
+          <h2 id="detailTitle">Reporte</h2>
+          <p id="detailSubtitle"></p>
+        </div>
+
+        <button
+          class="icon-btn"
+          data-close-modal
+          aria-label="Cerrar">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+
+      </div>
+
       <div id="detailBody" class="detail-body"></div>
+
       <div class="modal-footer" id="detailActions"></div>
+
     </div>
+
   </div>
+
+
+  <!-- NOTIFICACIONES DEL SISTEMA -->
   <div id="toastContainer" class="toast-container"></div>
+
+
+  <!-- LIBRERÍAS -->
   <script src="https://cdn.jsdelivr.net/npm/powerbi-client@2.23.1/dist/powerbi.min.js"></script>
+
+  <!-- CONFIGURACIÓN Y SERVICIOS -->
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/graph.js"></script>
+
+  <!-- APLICACIÓN -->
   <script src="js/app.js"></script>
+
 </body>
 </html>

@@ -1,229 +1,1273 @@
-/* Interfaz, navegación, presentación de reportes y visor. */
-const $ = (id) => document.getElementById(id);
+/* ==========================================================
+   ALFERZA | GESTIÓN DE REPORTES
+   Aplicación principal
+   ========================================================== */
+
+const $ = id => document.getElementById(id);
+
 const DemoData = {
-  reports: [
-    { id:"D-001", Codigo:"RPT-2026-001", Titulo:"Informe mensual de actividades de TI", Area:"TI", Responsable:"Soporte TI", Periodo:"2026-12", FechaPresentacion:"2026-12-29", Estado:"Presentado", Descripcion:"Resumen de soporte, infraestructura y proyectos.", Archivos:[] },
-    { id:"D-002", Codigo:"RPT-2026-002", Titulo:"Informe de gestión contable", Area:"Contabilidad", Responsable:"Contabilidad", Periodo:"2026-12", FechaPresentacion:"2026-12-28", Estado:"En revisión", Descripcion:"Cierre y actividades contables del periodo.", Archivos:[] },
-    { id:"D-003", Codigo:"RPT-2026-003", Titulo:"Informe financiero mensual", Area:"Finanzas", Responsable:"Finanzas", Periodo:"2026-12", FechaPresentacion:"", Estado:"Pendiente", Descripcion:"", Archivos:[] },
-    { id:"D-004", Codigo:"RPT-2026-004", Titulo:"Reporte de campañas y resultados", Area:"Marketing", Responsable:"Marketing", Periodo:"2026-12", FechaPresentacion:"2026-12-27", Estado:"Aprobado", Descripcion:"Resultados de campañas y alcance.", Archivos:[] },
-    { id:"D-005", Codigo:"RPT-2026-005", Titulo:"Seguimiento de proyectos tecnológicos", Area:"TI", Responsable:"Soporte TI", Periodo:"2026-11", FechaPresentacion:"2026-11-30", Estado:"Aprobado", Descripcion:"Seguimiento mensual de proyectos.", Archivos:[] }
-  ]
+  reports: []
 };
+
 let reports = [];
 let selectedFiles = [];
 let currentUser = null;
-const viewNames = {dashboard:"Panel principal",reports:"Reportes",upload:"Presentar reporte",calendar:"Calendario de entregas",review:"Revisión y aprobación",history:"Histórico",indicators:"Indicadores",notifications:"Notificaciones",admin:"Administración"};
 
-function toast(message, type="info") {
-  const el = document.createElement("div"); el.className = `toast ${type}`; el.textContent = message;
-  $("toastContainer").appendChild(el); setTimeout(() => el.remove(), 4200);
+const viewNames = {
+  dashboard: "Panel principal",
+  reports: "Reportes",
+  upload: "Presentar reporte",
+  calendar: "Calendario de entregas",
+  review: "Revisión y aprobación",
+  history: "Histórico",
+  indicators: "Indicadores",
+  notifications: "Notificaciones",
+  admin: "Administración"
+};
+
+/* ==========================================================
+   UTILIDADES
+   ========================================================== */
+
+function toast(message, type = "info") {
+  const container = $("toastContainer");
+
+  if (!container) {
+    console.log(message);
+    return;
+  }
+
+  const el = document.createElement("div");
+
+  el.className = `toast ${type}`;
+  el.textContent = message;
+
+  container.appendChild(el);
+
+  setTimeout(() => el.remove(), 4500);
 }
-function escapeHtml(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function formatDate(value) { if (!value) return "—"; const d = new Date(value.length === 7 ? `${value}-01T12:00:00` : value); return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("es-PE",{day:"2-digit",month:"short",year:"numeric"}); }
-function periodLabel(value) { if (!value) return "—"; const [y,m] = value.split("-"); return new Date(Number(y),Number(m)-1,1).toLocaleDateString("es-PE",{month:"long",year:"numeric"}); }
-function statusClass(status="") { return `status-${status.toLowerCase().replaceAll(" ","-")}`; }
-function fileIcon(name="") { const ext=name.split(".").pop().toLowerCase(); return ({pdf:"fa-file-pdf",doc:"fa-file-word",docx:"fa-file-word",xls:"fa-file-excel",xlsx:"fa-file-excel",ppt:"fa-file-powerpoint",pptx:"fa-file-powerpoint",png:"fa-file-image",jpg:"fa-file-image",jpeg:"fa-file-image",csv:"fa-file-csv"})[ext] || "fa-file"; }
+
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function normalizePeriod(value) {
+  if (!value) return "";
+
+  if (/^\d{4}-\d{2}$/.test(value)) {
+    return value;
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return `${date.getFullYear()}-${String(
+    date.getMonth() + 1
+  ).padStart(2, "0")}`;
+}
+
+function periodLabel(value) {
+  if (!value) return "—";
+
+  const normalized = normalizePeriod(value);
+
+  if (!normalized) return "—";
+
+  const [year, month] = normalized.split("-");
+
+  return new Date(
+    Number(year),
+    Number(month) - 1,
+    1
+  ).toLocaleDateString("es-PE", {
+    month: "long",
+    year: "numeric"
+  });
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  return date.toLocaleDateString("es-PE", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+function statusClass(status = "") {
+  return `status-${String(status)
+    .toLowerCase()
+    .replaceAll(" ", "-")}`;
+}
+
+function fileIcon(name = "") {
+  const ext = name.split(".").pop().toLowerCase();
+
+  return ({
+    pdf: "fa-file-pdf",
+    doc: "fa-file-word",
+    docx: "fa-file-word",
+    xls: "fa-file-excel",
+    xlsx: "fa-file-excel",
+    ppt: "fa-file-powerpoint",
+    pptx: "fa-file-powerpoint",
+    png: "fa-file-image",
+    jpg: "fa-file-image",
+    jpeg: "fa-file-image",
+    csv: "fa-file-csv"
+  })[ext] || "fa-file";
+}
+
+function currentPeriod() {
+  const now = new Date();
+
+  return `${now.getFullYear()}-${String(
+    now.getMonth() + 1
+  ).padStart(2, "0")}`;
+}
+
+/* ==========================================================
+   NAVEGACIÓN
+   ========================================================== */
+
 function showView(name) {
-  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-  const target = $(`view-${name}`); if (target) target.classList.add("active");
-  document.querySelectorAll(".nav-item[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view===name));
-  $("breadcrumbCurrent").textContent = viewNames[name] || name;
-  $("sidebar").classList.remove("open");
-  if (name==="reports" || name==="history" || name==="review") renderTables();
-  if (name==="dashboard") renderDashboard();
+  document.querySelectorAll(".view").forEach(view => {
+    view.classList.remove("active");
+  });
+
+  const target = $(`view-${name}`);
+
+  if (target) {
+    target.classList.add("active");
+  }
+
+  document.querySelectorAll(
+    ".nav-item[data-view]"
+  ).forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.view === name
+    );
+  });
+
+  if ($("breadcrumbCurrent")) {
+    $("breadcrumbCurrent").textContent =
+      viewNames[name] || name;
+  }
+
+  $("sidebar")?.classList.remove("open");
+
+  if (
+    name === "reports" ||
+    name === "history" ||
+    name === "review"
+  ) {
+    renderTables();
+  }
+
+  if (name === "dashboard") {
+    renderDashboard();
+  }
 }
+
 function bindNavigation() {
-  document.addEventListener("click", e => {
-    const nav = e.target.closest("[data-view]");
-    if (nav) { e.preventDefault(); showView(nav.dataset.view); }
-    if (e.target.closest("[data-close-modal]")) closeModals();
+  document.addEventListener("click", event => {
+    const nav = event.target.closest("[data-view]");
+
+    if (nav) {
+      event.preventDefault();
+      showView(nav.dataset.view);
+    }
+
+    if (event.target.closest("[data-close-modal]")) {
+      closeModals();
+    }
   });
-  $("menuToggle").addEventListener("click", ()=>$("sidebar").classList.add("open"));
-  $("sidebarClose").addEventListener("click", ()=>$("sidebar").classList.remove("open"));
-  $("globalPeriod").addEventListener("change", renderDashboard);
-  $("logoutBtn").addEventListener("click", async()=>{ try { await AuthService.logout(); } catch(e){toast(e.message,"error");} });
+
+  $("menuToggle")?.addEventListener("click", () => {
+    $("sidebar")?.classList.add("open");
+  });
+
+  $("sidebarClose")?.addEventListener("click", () => {
+    $("sidebar")?.classList.remove("open");
+  });
+
+  $("globalPeriod")?.addEventListener(
+    "change",
+    renderDashboard
+  );
+
+  $("logoutBtn")?.addEventListener(
+    "click",
+    async () => {
+      try {
+        await AuthService.logout();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
+  );
 }
-function getPeriodReports() { const p=$("globalPeriod").value; return reports.filter(r => normalizePeriod(r.Periodo || r.Period)===p); }
-function normalizePeriod(p) { if (!p) return ""; if (/^\d{4}-\d{2}$/.test(p)) return p; const d=new Date(p); return Number.isNaN(d.getTime())?"":`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; }
+
+/* ==========================================================
+   PANEL PRINCIPAL
+   ========================================================== */
+
+function getPeriodReports() {
+  const period = $("globalPeriod")?.value || "";
+
+  return reports.filter(report =>
+    normalizePeriod(
+      report.Periodo || report.Period
+    ) === period
+  );
+}
+
 function renderDashboard() {
-  const period = $("globalPeriod").value; const periodReports=getPeriodReports();
-  const expected = APP_CONFIG.departments.length; const received=periodReports.filter(r=>r.Estado!=="Pendiente").length;
-  const pending=Math.max(expected-received,periodReports.filter(r=>r.Estado==="Pendiente").length);
-  const reviewing=periodReports.filter(r=>r.Estado==="En revisión"||r.Estado==="Observado").length;
-  const pct=expected?Math.round(received/expected*100):0;
-  $("kpiExpected").textContent=expected; $("kpiReceived").textContent=received; $("kpiPending").textContent=pending; $("kpiReview").textContent=reviewing;
-  $("kpiReceivedHint").textContent=`${periodReports.length} registros del periodo`;
-  $("compliancePercent").textContent=`${pct}%`; $("complianceCount").textContent=`${received} de ${expected} áreas con entrega`;
-  $("complianceBar").style.width=`${pct}%`; $("dashboardPeriodLabel").textContent=periodLabel(period);
-  $("departmentProgress").innerHTML=APP_CONFIG.departments.map(area=>{
-    const item=periodReports.find(r=>r.Area===area && r.Estado!=="Pendiente"); const done=item?1:0;
-    return `<div><div class="dept-row-head"><span>${escapeHtml(area)}</span><span>${done? "Presentado":"Pendiente"}</span></div><div class="dept-track"><div class="dept-fill" style="width:${done*100}%"></div></div></div>`;
-  }).join("");
-  const recent=[...reports].filter(r=>r.FechaPresentacion).sort((a,b)=>new Date(b.FechaPresentacion)-new Date(a.FechaPresentacion)).slice(0,4);
-  $("recentActivity").innerHTML=recent.length?recent.map(r=>`<div class="activity-item"><div class="activity-icon"><i class="fa-regular fa-file-lines"></i></div><div class="activity-copy"><strong>${escapeHtml(r.Titulo||r.Title||"Reporte")}</strong><span>${escapeHtml(r.Area||"Área")} · ${escapeHtml(r.Estado||"Presentado")}</span></div><div class="activity-time">${formatDate(r.FechaPresentacion)}</div></div>`).join(""):`<div class="empty-state compact">No hay movimientos recientes.</div>`;
-  $("dashboardReports").innerHTML=periodReports.slice(0,5).map(r=>reportRow(r,true)).join("") || `<tr><td colspan="6" class="table-empty">No hay reportes para este periodo.</td></tr>`;
+  const period = $("globalPeriod")?.value || currentPeriod();
+
+  const periodReports = getPeriodReports();
+
+  const expected = APP_CONFIG.departments.length;
+
+  const received = periodReports.filter(
+    report => report.Estado !== "Pendiente"
+  ).length;
+
+  const pending = Math.max(
+    expected - received,
+    periodReports.filter(
+      report => report.Estado === "Pendiente"
+    ).length
+  );
+
+  const reviewing = periodReports.filter(
+    report =>
+      report.Estado === "En revisión" ||
+      report.Estado === "Observado"
+  ).length;
+
+  const percentage = expected
+    ? Math.round((received / expected) * 100)
+    : 0;
+
+  $("kpiExpected").textContent = expected;
+  $("kpiReceived").textContent = received;
+  $("kpiPending").textContent = pending;
+  $("kpiReview").textContent = reviewing;
+
+  $("kpiReceivedHint").textContent =
+    `${periodReports.length} registros del periodo`;
+
+  $("compliancePercent").textContent =
+    `${percentage}%`;
+
+  $("complianceCount").textContent =
+    `${received} de ${expected} áreas con entrega`;
+
+  $("complianceBar").style.width =
+    `${percentage}%`;
+
+  $("dashboardPeriodLabel").textContent =
+    periodLabel(period);
+
+  $("departmentProgress").innerHTML =
+    APP_CONFIG.departments.map(area => {
+      const item = periodReports.find(
+        report =>
+          report.Area === area &&
+          report.Estado !== "Pendiente"
+      );
+
+      const done = item ? 1 : 0;
+
+      return `
+        <div>
+          <div class="dept-row-head">
+            <span>${escapeHtml(area)}</span>
+            <span>${done ? "Presentado" : "Pendiente"}</span>
+          </div>
+          <div class="dept-track">
+            <div class="dept-fill"
+                 style="width:${done * 100}%"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+  const recent = [...reports]
+    .filter(report => report.FechaPresentacion)
+    .sort((a, b) =>
+      new Date(b.FechaPresentacion) -
+      new Date(a.FechaPresentacion)
+    )
+    .slice(0, 4);
+
+  $("recentActivity").innerHTML = recent.length
+    ? recent.map(report => `
+        <div class="activity-item">
+          <div class="activity-icon">
+            <i class="fa-regular fa-file-lines"></i>
+          </div>
+          <div class="activity-copy">
+            <strong>
+              ${escapeHtml(
+                report.Titulo ||
+                report.Title ||
+                "Reporte"
+              )}
+            </strong>
+            <span>
+              ${escapeHtml(report.Area || "Área")}
+              ·
+              ${escapeHtml(report.Estado || "Presentado")}
+            </span>
+          </div>
+          <div class="activity-time">
+            ${formatDate(report.FechaPresentacion)}
+          </div>
+        </div>
+      `).join("")
+    : `
+      <div class="empty-state compact">
+        No hay movimientos recientes.
+      </div>
+    `;
+
+  $("dashboardReports").innerHTML =
+    periodReports.slice(0, 5)
+      .map(report => reportRow(report, true))
+      .join("") ||
+    `
+      <tr>
+        <td colspan="6" class="table-empty">
+          No hay reportes para este periodo.
+        </td>
+      </tr>
+    `;
 }
-function reportRow(r, compact=false) {
-  const title=r.Titulo||r.Title||"Reporte sin título"; const code=r.Codigo||r.CodigoReporte||r.id||"—";
-  return `<tr><td><div class="report-cell"><div class="file-type-icon"><i class="fa-regular fa-file-lines"></i></div><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(code)}</small></div></div></td><td>${escapeHtml(r.Area||"—")}</td>${compact?"":`<td>${escapeHtml(r.Responsable||"—")}</td>`}<td>${escapeHtml(periodLabel(normalizePeriod(r.Periodo||r.Period)))}</td><td>${formatDate(r.FechaPresentacion||r.createdDateTime)}</td><td><span class="status-pill ${statusClass(r.Estado||"Presentado")}">${escapeHtml(r.Estado||"Presentado")}</span></td><td><button class="row-action" data-detail="${escapeHtml(r.id)}" title="Ver detalle"><i class="fa-regular fa-eye"></i></button></td></tr>`;
+
+/* ==========================================================
+   TABLAS
+   ========================================================== */
+
+function reportRow(report, compact = false) {
+  const title =
+    report.Titulo ||
+    report.Title ||
+    "Reporte sin título";
+
+  const code =
+    report.Codigo ||
+    report.CodigoReporte ||
+    report.id ||
+    "—";
+
+  return `
+    <tr>
+      <td>
+        <div class="report-cell">
+          <div class="file-type-icon">
+            <i class="fa-regular fa-file-lines"></i>
+          </div>
+          <div>
+            <strong>${escapeHtml(title)}</strong>
+            <small>${escapeHtml(code)}</small>
+          </div>
+        </div>
+      </td>
+
+      <td>${escapeHtml(report.Area || "—")}</td>
+
+      ${compact ? "" : `
+        <td>${escapeHtml(report.Responsable || "—")}</td>
+      `}
+
+      <td>
+        ${escapeHtml(
+          periodLabel(
+            normalizePeriod(
+              report.Periodo || report.Period
+            )
+          )
+        )}
+      </td>
+
+      <td>
+        ${formatDate(
+          report.FechaPresentacion ||
+          report.createdDateTime
+        )}
+      </td>
+
+      <td>
+        <span class="status-pill ${
+          statusClass(report.Estado || "Presentado")
+        }">
+          ${escapeHtml(report.Estado || "Presentado")}
+        </span>
+      </td>
+
+      <td>
+        <button
+          class="row-action"
+          data-detail="${escapeHtml(report.id)}"
+          title="Ver detalle">
+          <i class="fa-regular fa-eye"></i>
+        </button>
+      </td>
+    </tr>
+  `;
 }
+
 function renderTables() {
-  const q=($("reportSearch")?.value||"").toLowerCase(), area=$("areaFilter")?.value||"", status=$("statusFilter")?.value||"", year=$("yearFilter")?.value||"";
-  const filtered=reports.filter(r=>{
-    const text=[r.Titulo,r.Title,r.Codigo,r.Responsable,r.Area].join(" ").toLowerCase();
-    const p=normalizePeriod(r.Periodo||r.Period);
-    return (!q||text.includes(q))&&(!area||r.Area===area)&&(!status||r.Estado===status)&&(!year||p.startsWith(year));
+  const query =
+    ($("reportSearch")?.value || "").toLowerCase();
+
+  const area = $("areaFilter")?.value || "";
+  const status = $("statusFilter")?.value || "";
+  const year = $("yearFilter")?.value || "";
+
+  const filtered = reports.filter(report => {
+    const text = [
+      report.Titulo,
+      report.Title,
+      report.Codigo,
+      report.Responsable,
+      report.Area
+    ].join(" ").toLowerCase();
+
+    const period = normalizePeriod(
+      report.Periodo || report.Period
+    );
+
+    return (
+      (!query || text.includes(query)) &&
+      (!area || report.Area === area) &&
+      (!status || report.Estado === status) &&
+      (!year || period.startsWith(year))
+    );
   });
-  $("reportsTable").innerHTML=filtered.map(r=>reportRow(r)).join("")||`<tr><td colspan="7" class="table-empty">No se encontraron reportes.</td></tr>`;
-  $("reportCount").textContent=`${filtered.length} reportes`;
-  const history=reports.filter(r=>normalizePeriod(r.Periodo||r.Period).slice(0,4)!==$("globalPeriod").value.slice(0,4) || normalizePeriod(r.Periodo||r.Period)!== $("globalPeriod").value);
-  const hq=($("historySearch")?.value||"").toLowerCase(), ha=$("historyArea")?.value||"", hy=$("historyYear")?.value||"";
-  const hf=history.filter(r=>(!hq||[r.Titulo,r.Title,r.Area,r.Codigo].join(" ").toLowerCase().includes(hq))&&(!ha||r.Area===ha)&&(!hy||normalizePeriod(r.Periodo||r.Period).startsWith(hy)));
-  $("historyTable").innerHTML=hf.map(r=>reportRow(r,true)).join("")||`<tr><td colspan="6" class="table-empty">No hay reportes históricos para los filtros seleccionados.</td></tr>`;
-  const review=reports.filter(r=>r.Estado==="En revisión"||r.Estado==="Observado"||r.Estado==="Presentado");
-  $("reviewTable").innerHTML=review.map(r=>reportRow(r)).join("")||`<tr><td colspan="6" class="table-empty">No hay reportes por revisar.</td></tr>`;
-  $("reviewBadge").textContent=review.length;
+
+  $("reportsTable").innerHTML =
+    filtered.map(report => reportRow(report)).join("") ||
+    `
+      <tr>
+        <td colspan="7" class="table-empty">
+          No se encontraron reportes.
+        </td>
+      </tr>
+    `;
+
+  $("reportCount").textContent =
+    `${filtered.length} reportes`;
+
+  const selectedPeriod = $("globalPeriod").value;
+
+  const history = reports.filter(report => {
+    const period = normalizePeriod(
+      report.Periodo || report.Period
+    );
+
+    return period && period !== selectedPeriod;
+  });
+
+  const historyQuery =
+    ($("historySearch")?.value || "").toLowerCase();
+
+  const historyArea = $("historyArea")?.value || "";
+  const historyYear = $("historyYear")?.value || "";
+
+  const historyFiltered = history.filter(report => {
+    const text = [
+      report.Titulo,
+      report.Title,
+      report.Area,
+      report.Codigo
+    ].join(" ").toLowerCase();
+
+    const period = normalizePeriod(
+      report.Periodo || report.Period
+    );
+
+    return (
+      (!historyQuery || text.includes(historyQuery)) &&
+      (!historyArea || report.Area === historyArea) &&
+      (!historyYear || period.startsWith(historyYear))
+    );
+  });
+
+  $("historyTable").innerHTML =
+    historyFiltered.map(
+      report => reportRow(report, true)
+    ).join("") ||
+    `
+      <tr>
+        <td colspan="6" class="table-empty">
+          No hay reportes históricos para los filtros seleccionados.
+        </td>
+      </tr>
+    `;
+
+  const review = reports.filter(report =>
+    report.Estado === "En revisión" ||
+    report.Estado === "Observado" ||
+    report.Estado === "Presentado"
+  );
+
+  $("reviewTable").innerHTML =
+    review.map(report => reportRow(report)).join("") ||
+    `
+      <tr>
+        <td colspan="6" class="table-empty">
+          No hay reportes por revisar.
+        </td>
+      </tr>
+    `;
+
+  $("reviewBadge").textContent = review.length;
 }
+
+/* ==========================================================
+   ÁREAS
+   ========================================================== */
+
 function populateAreas() {
-  ["areaFilter","historyArea","uploadArea"].forEach(id=>{
-    const el=$(id); if (!el) return;
-    const first=el.options[0].outerHTML;
-    el.innerHTML=first+APP_CONFIG.departments.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+  [
+    "areaFilter",
+    "historyArea",
+    "uploadArea"
+  ].forEach(id => {
+    const element = $(id);
+
+    if (!element) return;
+
+    const firstOption = element.options[0]?.outerHTML || "";
+
+    element.innerHTML =
+      firstOption +
+      APP_CONFIG.departments.map(department => `
+        <option value="${escapeHtml(department)}">
+          ${escapeHtml(department)}
+        </option>
+      `).join("");
   });
-  $("adminAreas").innerHTML=APP_CONFIG.departments.map(d=>`<div class="admin-area-item"><span class="area-dot"></span>${escapeHtml(d)}</div>`).join("");
+
+  $("adminAreas").innerHTML =
+    APP_CONFIG.departments.map(department => `
+      <div class="admin-area-item">
+        <span class="area-dot"></span>
+        ${escapeHtml(department)}
+      </div>
+    `).join("");
 }
+
+/* ==========================================================
+   DETALLE DEL REPORTE Y DOCUMENTOS
+   ========================================================== */
+
+function parseReportFiles(report) {
+  if (Array.isArray(report.Archivos)) {
+    return report.Archivos;
+  }
+
+  if (!report.ArchivosJSON) {
+    return [];
+  }
+
+  try {
+    const files = JSON.parse(report.ArchivosJSON);
+
+    return Array.isArray(files) ? files : [];
+  } catch (error) {
+    console.warn(
+      "No se pudieron interpretar los archivos del reporte.",
+      error
+    );
+
+    return [];
+  }
+}
+
 function openDetail(id) {
-  const r=reports.find(x=>String(x.id)===String(id)); if(!r)return;
-  $("detailTitle").textContent=r.Titulo||r.Title||"Reporte"; $("detailSubtitle").textContent=`${r.Codigo||r.id||""} · ${r.Area||""}`;
-  const fields=[["Área",r.Area],["Responsable",r.Responsable],["Periodo",periodLabel(normalizePeriod(r.Periodo||r.Period))],["Presentación",formatDate(r.FechaPresentacion||r.createdDateTime)],["Estado",r.Estado]];
-  $("detailBody").innerHTML=`<div class="detail-grid">${fields.map(([k,v])=>`<div class="detail-field"><small>${k}</small><strong>${escapeHtml(v||"—")}</strong></div>`).join("")}</div><div class="detail-description">${escapeHtml(r.Descripcion||r.DescripcionReporte||"Sin descripción adicional.")}</div><div class="detail-files"><h3>Documentos adjuntos</h3><div class="empty-state compact">La vinculación de archivos se mostrará aquí al completar el esquema de metadatos de SharePoint.</div></div>`;
-  $("detailActions").innerHTML=`<button class="btn btn-outline" data-close-modal>Cerrar</button>${r.Estado!=="Aprobado"?`<button class="btn btn-primary" data-approve="${escapeHtml(r.id)}"><i class="fa-solid fa-check"></i> Aprobar</button>`:""}`;
+  const report = reports.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!report) return;
+
+  $("detailTitle").textContent =
+    report.Titulo ||
+    report.Title ||
+    "Reporte";
+
+  $("detailSubtitle").textContent =
+    `${report.Codigo || report.id || ""} · ${report.Area || ""}`;
+
+  const fields = [
+    ["Área", report.Area],
+    ["Responsable", report.Responsable],
+    [
+      "Periodo",
+      periodLabel(
+        normalizePeriod(
+          report.Periodo || report.Period
+        )
+      )
+    ],
+    [
+      "Presentación",
+      formatDate(
+        report.FechaPresentacion ||
+        report.createdDateTime
+      )
+    ],
+    ["Estado", report.Estado]
+  ];
+
+  const files = parseReportFiles(report);
+
+  const fileHtml = files.length
+    ? files.map(file => `
+        <div class="selected-file">
+          <i class="fa-solid ${fileIcon(file.name)}"></i>
+
+          <span>${escapeHtml(file.name)}</span>
+
+          <small>
+            ${file.size
+              ? `${(Number(file.size) / 1024 / 1024).toFixed(2)} MB`
+              : ""}
+          </small>
+
+          ${
+            file.webUrl
+              ? `
+                <a
+                  class="btn btn-outline"
+                  href="${escapeHtml(file.webUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Abrir
+                </a>
+              `
+              : ""
+          }
+        </div>
+      `).join("")
+    : `
+      <div class="empty-state compact">
+        Este reporte no tiene documentos adjuntos registrados.
+      </div>
+    `;
+
+  $("detailBody").innerHTML = `
+    <div class="detail-grid">
+      ${fields.map(([label, value]) => `
+        <div class="detail-field">
+          <small>${escapeHtml(label)}</small>
+          <strong>${escapeHtml(value || "—")}</strong>
+        </div>
+      `).join("")}
+    </div>
+
+    <div class="detail-description">
+      ${escapeHtml(
+        report.Descripcion ||
+        report.DescripcionReporte ||
+        "Sin descripción adicional."
+      )}
+    </div>
+
+    <div class="detail-files">
+      <h3>Documentos adjuntos</h3>
+      ${fileHtml}
+    </div>
+  `;
+
+  $("detailActions").innerHTML = `
+    <button class="btn btn-outline" data-close-modal>
+      Cerrar
+    </button>
+
+    ${
+      report.Estado !== "Aprobado"
+        ? `
+          <button
+            class="btn btn-primary"
+            data-approve="${escapeHtml(report.id)}">
+            <i class="fa-solid fa-check"></i>
+            Aprobar
+          </button>
+        `
+        : ""
+    }
+  `;
+
   $("detailModal").classList.remove("hidden");
 }
-function closeModals(){document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"));}
-function bindTableActions(){
-  document.addEventListener("click",async e=>{
-    const detail=e.target.closest("[data-detail]"); if(detail)openDetail(detail.dataset.detail);
-    const approve=e.target.closest("[data-approve]"); if(approve){
-      const id=approve.dataset.approve; const r=reports.find(x=>String(x.id)===String(id));
-      if(APP_CONFIG.demoMode){r.Estado="Aprobado";toast("Reporte aprobado (modo demostración).","success");}
-      else {try{await GraphService.updateReportStatus(id,"Aprobado");r.Estado="Aprobado";toast("Reporte aprobado.","success");}catch(err){toast(err.message,"error");}}
-      closeModals();renderTables();renderDashboard();
+
+function closeModals() {
+  document.querySelectorAll(".modal").forEach(modal => {
+    modal.classList.add("hidden");
+  });
+}
+
+/* ==========================================================
+   ACCIONES DE TABLAS
+   ========================================================== */
+
+function bindTableActions() {
+  document.addEventListener("click", async event => {
+    const detail = event.target.closest("[data-detail]");
+
+    if (detail) {
+      openDetail(detail.dataset.detail);
+    }
+
+    const approve = event.target.closest("[data-approve]");
+
+    if (approve) {
+      const id = approve.dataset.approve;
+
+      const report = reports.find(
+        item => String(item.id) === String(id)
+      );
+
+      if (!report) return;
+
+      if (!confirm(
+        "¿Confirmas que deseas aprobar este reporte?"
+      )) {
+        return;
+      }
+
+      try {
+        approve.disabled = true;
+
+        await GraphService.updateReportStatus(
+          id,
+          "Aprobado"
+        );
+
+        report.Estado = "Aprobado";
+
+        toast(
+          "Reporte aprobado correctamente.",
+          "success"
+        );
+
+        closeModals();
+
+        renderTables();
+        renderDashboard();
+
+      } catch (error) {
+        toast(error.message, "error");
+
+      } finally {
+        approve.disabled = false;
+      }
     }
   });
-  ["reportSearch","areaFilter","statusFilter","yearFilter","historySearch","historyArea","historyYear"].forEach(id=>$(id)?.addEventListener("input",renderTables));
+
+  [
+    "reportSearch",
+    "areaFilter",
+    "statusFilter",
+    "yearFilter",
+    "historySearch",
+    "historyArea",
+    "historyYear"
+  ].forEach(id => {
+    $(id)?.addEventListener("input", renderTables);
+    $(id)?.addEventListener("change", renderTables);
+  });
 }
-function bindUpload(){
-  const input=$("fileInput"), drop=$("dropzone");
-  input.addEventListener("change",()=>{selectedFiles=[...selectedFiles,...input.files];input.value="";renderSelectedFiles();});
-  ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("dragover");}));
-  ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("dragover");}));
-  drop.addEventListener("drop",e=>{selectedFiles=[...selectedFiles,...e.dataTransfer.files];renderSelectedFiles();});
-  $("selectedFiles").addEventListener("click",e=>{const b=e.target.closest("[data-remove-file]");if(b){selectedFiles.splice(Number(b.dataset.removeFile),1);renderSelectedFiles();}});
-  $("uploadForm").addEventListener("submit",submitReport);
+
+/* ==========================================================
+   CARGA DE ARCHIVOS
+   ========================================================== */
+
+function bindUpload() {
+  const input = $("fileInput");
+  const drop = $("dropzone");
+
+  input.addEventListener("change", () => {
+    selectedFiles = [
+      ...selectedFiles,
+      ...Array.from(input.files)
+    ];
+
+    input.value = "";
+
+    renderSelectedFiles();
+  });
+
+  ["dragenter", "dragover"].forEach(eventName => {
+    drop.addEventListener(eventName, event => {
+      event.preventDefault();
+      drop.classList.add("dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach(eventName => {
+    drop.addEventListener(eventName, event => {
+      event.preventDefault();
+      drop.classList.remove("dragover");
+    });
+  });
+
+  drop.addEventListener("drop", event => {
+    selectedFiles = [
+      ...selectedFiles,
+      ...Array.from(event.dataTransfer.files)
+    ];
+
+    renderSelectedFiles();
+  });
+
+  $("selectedFiles").addEventListener("click", event => {
+    const button = event.target.closest(
+      "[data-remove-file]"
+    );
+
+    if (!button) return;
+
+    selectedFiles.splice(
+      Number(button.dataset.removeFile),
+      1
+    );
+
+    renderSelectedFiles();
+  });
+
+  $("uploadForm").addEventListener(
+    "submit",
+    submitReport
+  );
 }
-function renderSelectedFiles(){
-  const max=APP_CONFIG.app.maxFilesPerSubmission;
-  if(selectedFiles.length>max){selectedFiles=selectedFiles.slice(0,max);toast(`Se permite un máximo de ${max} archivos.`,"error");}
-  $("selectedFiles").innerHTML=selectedFiles.map((f,i)=>`<div class="selected-file"><i class="fa-solid ${fileIcon(f.name)}"></i><span>${escapeHtml(f.name)}</span><small>${(f.size/1024/1024).toFixed(2)} MB</small><button type="button" data-remove-file="${i}"><i class="fa-solid fa-xmark"></i></button></div>`).join("");
-}
-async function submitReport(e){
-  e.preventDefault();
-  const area=$("uploadArea").value, period=$("uploadPeriod").value, title=$("uploadTitle").value.trim();
-  if(!area||!period||!title){toast("Completa los campos obligatorios.","error");return;}
-  if(!selectedFiles.length){toast("Adjunta al menos un documento.","error");return;}
-  const maxBytes=APP_CONFIG.app.maxFileSizeMB*1024*1024;
-  for(const f of selectedFiles){
-    const ext="."+f.name.split(".").pop().toLowerCase();
-    if(!APP_CONFIG.app.allowedExtensions.includes(ext)){toast(`Formato no permitido: ${f.name}`,"error");return;}
-    if(f.size>maxBytes){toast(`${f.name} supera el límite de ${APP_CONFIG.app.maxFileSizeMB} MB.`,"error");return;}
+
+function renderSelectedFiles() {
+  const max = APP_CONFIG.app.maxFilesPerSubmission;
+
+  if (selectedFiles.length > max) {
+    selectedFiles = selectedFiles.slice(0, max);
+
+    toast(
+      `Se permite un máximo de ${max} archivos.`,
+      "error"
+    );
   }
-  const btn=$("submitReportBtn");btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Registrando...';
+
+  $("selectedFiles").innerHTML =
+    selectedFiles.map((file, index) => `
+      <div class="selected-file">
+        <i class="fa-solid ${fileIcon(file.name)}"></i>
+
+        <span>${escapeHtml(file.name)}</span>
+
+        <small>
+          ${(file.size / 1024 / 1024).toFixed(2)} MB
+        </small>
+
+        <button
+          type="button"
+          data-remove-file="${index}"
+          aria-label="Eliminar archivo">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    `).join("");
+}
+
+/* ==========================================================
+   REGISTRO DE REPORTES
+   ========================================================== */
+
+async function submitReport(event) {
+  event.preventDefault();
+
+  const area = $("uploadArea").value;
+  const period = $("uploadPeriod").value;
+  const title = $("uploadTitle").value.trim();
+  const description = $("uploadDescription").value.trim();
+
+  if (!area || !period || !title) {
+    toast(
+      "Completa los campos obligatorios.",
+      "error"
+    );
+
+    return;
+  }
+
+  if (!selectedFiles.length) {
+    toast(
+      "Adjunta al menos un documento.",
+      "error"
+    );
+
+    return;
+  }
+
+  const maxBytes =
+    APP_CONFIG.app.maxFileSizeMB * 1024 * 1024;
+
+  for (const file of selectedFiles) {
+    const extension =
+      "." + file.name.split(".").pop().toLowerCase();
+
+    if (
+      !APP_CONFIG.app.allowedExtensions.includes(extension)
+    ) {
+      toast(
+        `Formato no permitido: ${file.name}`,
+        "error"
+      );
+
+      return;
+    }
+
+    if (file.size > maxBytes) {
+      toast(
+        `${file.name} supera el límite de ${APP_CONFIG.app.maxFileSizeMB} MB.`,
+        "error"
+      );
+
+      return;
+    }
+  }
+
+  const button = $("submitReportBtn");
+
+  button.disabled = true;
+
+  button.innerHTML = `
+    <i class="fa-solid fa-spinner fa-spin"></i>
+    Registrando...
+  `;
+
   $("uploadProgress").classList.remove("hidden");
-  try{
-    if(APP_CONFIG.demoMode){
-      const newR={id:"DEMO-"+Date.now(),Codigo:"RPT-DEMO-"+Date.now(),Titulo:title,Area:area,Responsable:currentUser?.displayName||"Usuario de demostración",Periodo:period,FechaPresentacion:new Date().toISOString(),Estado:"Presentado",Descripcion:$("uploadDescription").value,Archivos:selectedFiles.map(f=>({name:f.name,size:f.size}))};
-      reports.unshift(newR);toast("Reporte registrado en modo demostración. Configura SharePoint para guardar documentos reales.","success");
-    } else {
-      const year=period.slice(0,4), month=period.slice(5,7);
-      const folder=`${year}/${month}/${area.replace(/[^\w-]/g,"_")}`;
-      await GraphService.createFolderIfMissing(`${APP_CONFIG.sharepoint.rootFolder}/${folder}`);
-      const uploaded=[];
-      for(let i=0;i<selectedFiles.length;i++){
-        const f=selectedFiles[i];
-        $("uploadProgressText").textContent=`Cargando ${i+1} de ${selectedFiles.length}: ${f.name}`;
-        const item=await GraphService.uploadFile(f,folder,p=>{$("uploadProgressBar").style.width=p+"%";});
-        uploaded.push({name:f.name,id:item.id,webUrl:item.webUrl,size:f.size});
+  $("uploadProgressBar").style.width = "0%";
+
+  try {
+    const year = period.slice(0, 4);
+    const month = period.slice(5, 7);
+
+    const safeArea = area.replace(/[^\w-]/g, "_");
+
+    const relativeFolder =
+      `${year}/${month}/${safeArea}`;
+
+    const completeFolder = [
+      APP_CONFIG.sharepoint.rootFolder,
+      relativeFolder
+    ].join("/");
+
+    $("uploadProgressText").textContent =
+      "Preparando carpetas en SharePoint...";
+
+    await GraphService.createFolderIfMissing(
+      completeFolder
+    );
+
+    const uploadedFiles = [];
+
+    for (
+      let index = 0;
+      index < selectedFiles.length;
+      index++
+    ) {
+      const file = selectedFiles[index];
+
+      $("uploadProgressText").textContent =
+        `Cargando archivo ${index + 1} de ${selectedFiles.length}: ${file.name}`;
+
+      const uploaded = await GraphService.uploadFile(
+        file,
+        relativeFolder,
+        percentage => {
+          const totalProgress =
+            ((index + percentage / 100) /
+            selectedFiles.length) * 100;
+
+          $("uploadProgressBar").style.width =
+            `${Math.round(totalProgress)}%`;
+        }
+      );
+
+      uploadedFiles.push({
+        name: uploaded.name || file.name,
+        id: uploaded.id || "",
+        webUrl: uploaded.webUrl || "",
+        size: file.size
+      });
+    }
+
+    $("uploadProgressText").textContent =
+      "Guardando información del reporte...";
+
+    const timestamp = Date.now();
+
+    const record = {
+      Title: title,
+
+      Codigo:
+        `RPT-${year}${month}-${String(timestamp).slice(-5)}`,
+
+      Area: area,
+
+      Periodo: period,
+
+      Responsable:
+        currentUser?.displayName ||
+        currentUser?.name ||
+        "Usuario",
+
+      CorreoResponsable:
+        currentUser?.mail ||
+        currentUser?.userPrincipalName ||
+        currentUser?.username ||
+        "",
+
+      FechaPresentacion: new Date().toISOString(),
+
+      Estado: "Presentado",
+
+      Descripcion: description,
+
+      ArchivosJSON: JSON.stringify(uploadedFiles)
+    };
+
+    await GraphService.createReportRecord(record);
+
+    $("uploadProgressBar").style.width = "100%";
+
+    $("uploadProgressText").textContent =
+      "Registro completado.";
+
+    toast(
+      "Reporte y documentos registrados correctamente en SharePoint.",
+      "success"
+    );
+
+    $("uploadForm").reset();
+
+    $("uploadPeriod").value =
+      $("globalPeriod").value;
+
+    selectedFiles = [];
+
+    renderSelectedFiles();
+
+    await loadReports();
+
+    showView("reports");
+
+  } catch (error) {
+    console.error("Error registrando reporte:", error);
+
+    toast(
+      error.message || "No se pudo registrar el reporte.",
+      "error"
+    );
+
+  } finally {
+    button.disabled = false;
+
+    button.innerHTML = `
+      <i class="fa-solid fa-paper-plane"></i>
+      Registrar reporte
+    `;
+  }
+}
+
+/* ==========================================================
+   POWER BI
+   ========================================================== */
+
+async function loadPowerBI() {
+  const config = APP_CONFIG.powerbi;
+
+  if (!config.enabled || !config.embedUrl) {
+    toast(
+      "Power BI todavía no está configurado.",
+      "error"
+    );
+
+    return;
+  }
+
+  toast(
+    "La integración de Power BI requiere configurar su autenticación y el método de inserción.",
+    "info"
+  );
+}
+
+/* ==========================================================
+   INICIALIZACIÓN
+   ========================================================== */
+
+async function initializeApp() {
+  bindNavigation();
+  bindTableActions();
+  bindUpload();
+  populateAreas();
+
+  $("loadPowerBiBtn")?.addEventListener(
+    "click",
+    loadPowerBI
+  );
+
+  const period = currentPeriod();
+
+  $("globalPeriod").value = period;
+  $("uploadPeriod").value = period;
+
+  $("tenantStatus").textContent =
+    APP_CONFIG.auth.authority.includes("REEMPLAZAR")
+      ? "No configurado"
+      : "Configurado";
+
+  $("siteStatus").textContent =
+    APP_CONFIG.sharepoint.siteId ||
+    APP_CONFIG.sharepoint.sitePath;
+
+  $("driveStatus").textContent =
+    APP_CONFIG.sharepoint.driveId ||
+    APP_CONFIG.sharepoint.driveName;
+
+  $("listStatus").textContent =
+    APP_CONFIG.sharepoint.reportsListId ||
+    APP_CONFIG.sharepoint.reportsListName;
+
+  $("loginBtn").addEventListener(
+    "click",
+    async () => {
+      $("loginError").textContent = "";
+
+      try {
+        await AuthService.login();
+      } catch (error) {
+        $("loginError").textContent = error.message;
       }
-      const record={
-        Title:title,
-        Codigo:`RPT-${year}${month}-${Date.now().toString().slice(-5)}`,
-        Area:area,
-        Periodo:period,
-        Responsable:currentUser?.displayName||"",
-        CorreoResponsable:currentUser?.mail||currentUser?.userPrincipalName||"",
-        FechaPresentacion:new Date().toISOString(),
-        Estado:"Presentado",
-        Descripcion:$("uploadDescription").value,
-        ArchivosJSON:JSON.stringify(uploaded)
-      };
-      await GraphService.createReportRecord(record);
-      toast("Reporte y documentos registrados en SharePoint.","success");
     }
-    $("uploadForm").reset();$("uploadPeriod").value=$("globalPeriod").value;selectedFiles=[];renderSelectedFiles();$("uploadProgress").classList.add("hidden");
-    await loadReports();showView("reports");
-  }catch(err){toast(err.message||"No se pudo registrar el reporte.","error");}
-  finally{btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-paper-plane"></i> Registrar reporte';}
-}
-async function loadPowerBI(){
-  const p=APP_CONFIG.powerbi;
-  if(!p.enabled||!p.embedUrl){toast("Configura powerbi.enabled y powerbi.embedUrl en js/config.js.","error");return;}
-  // El embedUrl por sí solo no concede acceso. El usuario debe tener permisos/licencia
-  // y la política del tenant debe permitir la inserción. Para embed seguro con token,
-  // implementar adquisición de token Power BI y powerbi-client según el escenario.
-  const host=$("powerBiContainer");
-  host.innerHTML=`<iframe class="powerbi-frame" title="Informe Power BI" src="${escapeHtml(p.embedUrl)}" allowfullscreen></iframe>`;
-  toast("Se solicitó la carga del informe. Si no aparece, verifica permisos y configuración de inserción.","info");
-}
-async function initializeApp(){
-  bindNavigation();bindTableActions();bindUpload();populateAreas();
-  $("loadPowerBiBtn").addEventListener("click",loadPowerBI);
-  $("tenantStatus").textContent=APP_CONFIG.auth.authority.includes("REEMPLAZAR")?"No configurado":"Configurado";
-  $("siteStatus").textContent=APP_CONFIG.sharepoint.siteId||APP_CONFIG.sharepoint.sitePath;
-  $("driveStatus").textContent=APP_CONFIG.sharepoint.driveId||"Se resolverá desde Graph";
-  $("listStatus").textContent=APP_CONFIG.sharepoint.reportsListId||APP_CONFIG.sharepoint.reportsListName;
-  $("globalPeriod").value="2026-12";$("uploadPeriod").value="2026-12";
-  try{
-    const auth=await AuthService.initialize();
-    if(auth.account){
-      currentUser=auth.account;
-      if(!APP_CONFIG.app.allowedDomain||auth.account.username.toLowerCase().endsWith("@"+APP_CONFIG.app.allowedDomain.toLowerCase())){
-        $("loginScreen").classList.add("hidden");$("appShell").classList.remove("hidden");
-        $("userName").textContent=auth.account.name||"Usuario";$("userEmail").textContent=auth.account.username;
-        $("userAvatar").textContent=(auth.account.name||"U").split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();
-        await hydrateUserAndData();
-      }else{$("loginError").textContent="Tu cuenta no pertenece al dominio autorizado.";await AuthService.logout();}
-    } else if(!auth.configured){
-      $("loginError").textContent="Plantilla en modo de configuración. Completa js/config.js y registra la URL de la aplicación en Entra ID.";
-      // Se habilita el modo de demostración con datos ficticios para revisar la interfaz.
-      $("loginBtn").textContent="Entrar al modo de demostración";
-      $("loginBtn").addEventListener("click",()=>{
-        currentUser={name:"Usuario de demostración",username:"demo@alferza.pe",displayName:"Usuario de demostración"};
-        $("loginScreen").classList.add("hidden");$("appShell").classList.remove("hidden");
-        $("userName").textContent=currentUser.displayName;$("userEmail").textContent=currentUser.username;$("userAvatar").textContent="UD";
-        loadReports();
-      },{once:true});
-    } else {
-      $("loginBtn").addEventListener("click",()=>AuthService.login().catch(e=>$("loginError").textContent=e.message),{once:true});
+  );
+
+  try {
+    const auth = await AuthService.initialize();
+
+    if (!auth.configured) {
+      $("loginError").textContent =
+        "La configuración de Microsoft Entra ID está incompleta.";
+
+      return;
     }
-  }catch(err){$("loginError").textContent=err.message;console.error(err);}
+
+    if (!auth.account) {
+      return;
+    }
+
+    currentUser = auth.account;
+
+    await hydrateUserAndData();
+
+  } catch (error) {
+    console.error("Error inicializando la aplicación:", error);
+
+    $("loginError").textContent =
+      error.message || "No se pudo iniciar la aplicación.";
+  }
 }
-async function hydrateUserAndData(){
-  try{const me=await GraphService.getCurrentUser();currentUser=me;}catch(e){console.warn("No se pudo consultar /me",e);}
-  await loadReports();
+
+async function hydrateUserAndData() {
+  try {
+    const user = await GraphService.getCurrentUser();
+
+    currentUser = user;
+
+    const email = (
+      user.mail ||
+      user.userPrincipalName ||
+      ""
+    ).toLowerCase();
+
+    const allowedDomain =
+      APP_CONFIG.app.allowedDomain.toLowerCase();
+
+    if (!email.endsWith(`@${allowedDomain}`)) {
+      $("loginError").textContent =
+        "Tu cuenta no pertenece al dominio institucional autorizado.";
+
+      await AuthService.logout();
+
+      return;
+    }
+
+    $("loginScreen").classList.add("hidden");
+    $("appShell").classList.remove("hidden");
+
+    $("userName").textContent =
+      user.displayName || "Usuario";
+
+    $("userEmail").textContent = email;
+
+    $("userAvatar").textContent =
+      (user.displayName || "U")
+        .split(" ")
+        .map(part => part[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase();
+
+    await loadReports();
+
+  } catch (error) {
+    console.error("Error cargando usuario:", error);
+
+    $("loginError").textContent =
+      error.message ||
+      "No se pudo validar tu cuenta institucional.";
+  }
 }
-async function loadReports(){
-  try{reports=await GraphService.listReports();}catch(err){toast(err.message,"error");reports=[];}
-  renderDashboard();renderTables();
+
+async function loadReports() {
+  try {
+    reports = await GraphService.listReports();
+
+  } catch (error) {
+    console.error("Error cargando reportes:", error);
+
+    reports = [];
+
+    toast(
+      error.message || "No se pudieron cargar los reportes.",
+      "error"
+    );
+  }
+
+  renderDashboard();
+  renderTables();
 }
-document.addEventListener("DOMContentLoaded",initializeApp);
+
+document.addEventListener(
+  "DOMContentLoaded",
+  initializeApp
+);

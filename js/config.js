@@ -1,54 +1,71 @@
-/*
- * CONFIGURACIÓN DE ALFERZA | GESTIÓN DE REPORTES
- * Completa estos valores desde Microsoft Entra ID y SharePoint.
- * No coloques client secrets, contraseñas ni certificados en este archivo.
- */
 window.APP_CONFIG = {
   app: {
     name: "ALFERZA | Gestión de Reportes",
-    version: "1.0.0",
-    allowedDomain: "alferza.pe", // Cambia si corresponde. Usa "" para no validar dominio.
+    version: "1.1.0",
+    allowedDomain: "alferza.pe",
     maxFileSizeMB: 100,
     maxFilesPerSubmission: 10,
-    allowedExtensions: [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".png", ".jpg", ".jpeg", ".csv"]
+    allowedExtensions: [
+      ".pdf", ".doc", ".docx",
+      ".xls", ".xlsx",
+      ".ppt", ".pptx",
+      ".png", ".jpg", ".jpeg",
+      ".csv"
+    ]
   },
+
   auth: {
-    clientId: "REEMPLAZAR_POR_CLIENT_ID",
-    authority: "https://login.microsoftonline.com/REEMPLAZAR_POR_TENANT_ID",
+    clientId: "1bad989a-2105-4e2a-b2e7-0d8a60e845d3",
+    authority: "https://login.microsoftonline.com/dbab984f-4bb1-4b60-9dff-da59f54acdf1",
     redirectUri: window.location.origin + window.location.pathname,
     postLogoutRedirectUri: window.location.origin + window.location.pathname
   },
+
   graph: {
     baseUrl: "https://graph.microsoft.com/v1.0",
-    scopes: ["User.Read", "Sites.ReadWrite.All", "Files.ReadWrite.All"]
+    scopes: [
+      "User.Read",
+      "User.ReadBasic.All",
+      "Sites.ReadWrite.All"
+    ]
   },
+
   sharepoint: {
-    // Ejemplo hostname: alferza.sharepoint.com
-    hostname: "REEMPLAZAR_POR_TENANT.sharepoint.com",
-    // Ruta del sitio, por ejemplo: /sites/GestionReportes
-    sitePath: "/sites/REEMPLAZAR_POR_NOMBRE_DEL_SITIO",
-    // Se recomienda obtener los IDs desde Graph y fijarlos aquí.
+    hostname: "alferzaholding.sharepoint.com",
+    sitePath: "/sites/TI",
+
     siteId: "",
     driveId: "",
-    // Carpeta dentro de la biblioteca documental:
-    rootFolder: "ReportesInstitucionales",
-    // Lista de SharePoint que almacena los metadatos de cada entrega:
+    driveName: "Documentos compartidos",
+
+    rootFolder: "SISTEMA ALFERZA - GESTION DE REPORTES",
+
     reportsListId: "",
-    reportsListName: "Reportes",
-    // Listas opcionales para etapas posteriores:
+    reportsListName: "RegistroReportes",
+
+    scheduleListId: "",
     scheduleListName: "ProgramacionReportes",
+
+    reviewsListId: "",
     reviewsListName: "RevisionesReportes"
   },
+
   powerbi: {
     enabled: false,
-    // Para escenario "user owns data": configura el recurso/informe y valida permisos del usuario.
     reportId: "",
     groupId: "",
     embedUrl: "",
-    // Scope delegado de Power BI. Requiere consentimiento y permisos adecuados.
-    scopes: ["https://analysis.windows.net/powerbi/api/Report.Read.All"]
+    scopes: [
+      "https://analysis.windows.net/powerbi/api/Report.Read.All"
+    ]
   },
-  // Catálogo de ejemplo. Sustituir por una lista de SharePoint cuando se implemente administración.
-  departments: ["TI", "Contabilidad", "Finanzas", "Marketing"],
-  demoMode: true
+
+  departments: [
+    "TI",
+    "Contabilidad",
+    "Finanzas",
+    "Marketing"
+  ],
+
+  demoMode: false
 };
