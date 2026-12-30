@@ -35,20 +35,11 @@ window.APP_CONFIG = {
     hostname: "alferzaholding.sharepoint.com",
     sitePath: "/sites/TI",
 
-    siteId: "",
-    driveId: "",
-    driveName: "Documentos compartidos",
-
     rootFolder: "SISTEMA ALFERZA - GESTION DE REPORTES",
 
-    reportsListId: "",
-    reportsListName: "RegistroReportes",
+    driveName: "Documentos compartidos",
 
-    scheduleListId: "",
-    scheduleListName: "ProgramacionReportes",
-
-    reviewsListId: "",
-    reviewsListName: "RevisionesReportes"
+    reportsListName: "RegistroReportes"
   },
 
   powerbi: {
