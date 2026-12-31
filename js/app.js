@@ -9,7 +9,10 @@ let reports = [];
 let selectedFiles = [];
 let currentUser = null;
 let previewRequestId = 0;
-let replaceKey = null; // "Área|YYYY-MM" cuando el usuario eligió reemplazar
+let replaceKey = null;       // "Área|YYYY-MM" cuando el usuario elige reemplazar
+let popupReportId = null;    // reporte al que lleva el popup al cerrarse
+let pendingConfirm = null;   // resolver de la confirmación activa
+let popupTimer = null;
 
 const VIEW_NAMES = {
   dashboard: "Panel principal",
@@ -34,6 +37,173 @@ const FILE_ICONS = {
   jpeg: "fa-file-image",
   csv: "fa-file-csv"
 };
+
+/* ==========================================================
+   ESTILOS (se inyectan desde aquí; no requiere styles.css)
+   ========================================================== */
+
+const APP_STYLES = `
+#uploadForm { position: relative; }
+
+/* Popup */
+.alf-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  background: rgba(6, 18, 44, .55);
+  backdrop-filter: blur(4px);
+  opacity: 0; transition: opacity .22s ease;
+}
+.alf-overlay.is-open { opacity: 1; }
+.alf-overlay.hidden { display: none; }
+
+.alf-popup {
+  position: relative; width: min(470px, 100%);
+  background: #fff; border-radius: 20px;
+  box-shadow: 0 30px 70px rgba(0, 32, 92, .32);
+  overflow: hidden;
+  transform: translateY(14px) scale(.98);
+  transition: transform .26s ease;
+}
+.alf-overlay.is-open .alf-popup { transform: none; }
+.alf-popup::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: linear-gradient(90deg, #0a84ff, #00205c);
+}
+.alf-popup.alf-approved::before,
+.alf-popup.alf-success::before { background: linear-gradient(90deg, #22c55e, #15803d); }
+.alf-popup.alf-error::before { background: linear-gradient(90deg, #f97316, #dc2626); }
+
+.alf-x {
+  position: absolute; top: 14px; right: 14px;
+  width: 34px; height: 34px; border: 0; border-radius: 10px;
+  background: #f1f5f9; color: #475569; cursor: pointer;
+  display: grid; place-items: center;
+}
+.alf-x:hover { background: #e2e8f0; }
+
+.alf-head { padding: 30px 28px 6px; text-align: center; }
+.alf-icon {
+  width: 64px; height: 64px; margin: 0 auto 14px;
+  border-radius: 18px; display: grid; place-items: center;
+  font-size: 26px; background: #e6efff; color: #0a84ff;
+}
+.alf-approved .alf-icon,
+.alf-success .alf-icon { background: #dcfce7; color: #15803d; }
+.alf-error .alf-icon { background: #ffedd5; color: #c2410c; }
+
+.alf-kicker {
+  display: block; font-size: 11px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; color: #0a84ff;
+}
+.alf-approved .alf-kicker,
+.alf-success .alf-kicker { color: #15803d; }
+.alf-error .alf-kicker { color: #c2410c; }
+
+.alf-head h3 { margin: 6px 0 4px; color: #00205c; font-size: 19px; line-height: 1.3; }
+.alf-sub { margin: 0; color: #64748b; font-size: 13px; text-transform: capitalize; }
+
+.alf-body { padding: 16px 28px 4px; }
+.alf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.alf-list li {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 12px;
+  background: #f5f8fc; border: 1px solid #e6edf6;
+}
+.alf-li-icon {
+  width: 34px; height: 34px; flex: none; border-radius: 10px;
+  display: grid; place-items: center;
+  background: #fff; color: #0a84ff; box-shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+.alf-list small {
+  display: block; font-size: 11px; color: #64748b;
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.alf-list strong { color: #00205c; font-size: 14px; }
+
+.alf-note {
+  margin: 14px 0 0; padding: 12px 14px; border-radius: 12px;
+  background: #eef5ff; color: #334155; font-size: 13px; line-height: 1.5;
+}
+.alf-approved .alf-note,
+.alf-success .alf-note { background: #f0fdf4; }
+.alf-error .alf-note { background: #fff7ed; }
+
+.alf-foot {
+  display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  padding: 22px 28px 26px;
+}
+
+/* Candado sobre el formulario */
+.alf-form-lock {
+  position: absolute; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; border-radius: inherit;
+  background: rgba(241, 245, 252, .86);
+  backdrop-filter: blur(3px);
+}
+.alf-form-lock.hidden { display: none; }
+
+.alf-lock-card {
+  width: min(420px, 100%); text-align: center; padding: 26px;
+  border-radius: 18px; background: #fff; border: 1px solid #e2e8f0;
+  box-shadow: 0 18px 40px rgba(0, 32, 92, .14);
+  animation: alfIn .3s ease-out;
+}
+.alf-lock-ring {
+  width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 22px;
+  background: #e6efff; color: #0a84ff;
+  box-shadow: 0 0 0 8px rgba(10, 132, 255, .08);
+}
+.alf-lock-card.is-approved .alf-lock-ring {
+  background: #dcfce7; color: #15803d;
+  box-shadow: 0 0 0 8px rgba(34, 197, 94, .1);
+}
+.alf-lock-card h4 { margin: 0 0 6px; color: #00205c; font-size: 17px; }
+.alf-lock-card p { margin: 0 0 18px; color: #475569; font-size: 13px; line-height: 1.5; }
+.alf-lock-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* Banner de reemplazo */
+.alf-banner {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; margin-bottom: 20px; border-radius: 14px;
+  background: #ecfdf5; border: 1px solid #a7f3d0;
+}
+.alf-banner.hidden { display: none; }
+.alf-banner > i { color: #047857; font-size: 18px; }
+.alf-banner > div { flex: 1; }
+.alf-banner strong { display: block; color: #064e3b; font-size: 14px; }
+.alf-banner span { font-size: 13px; color: #475569; }
+
+/* Tabla de envíos */
+.alf-current td { background: #f5f9ff; }
+.alf-pending td { color: #64748b; }
+.alf-muted { color: #94a3b8; }
+.alf-actions { white-space: nowrap; text-align: right; }
+.alf-actions > * { margin-left: 6px; vertical-align: middle; }
+.alf-flash td { animation: alfFlash 2.8s ease-out; }
+.alf-pulse { animation: alfPulse 1s ease-in-out 3; }
+
+@keyframes alfFlash { 0% { background: #dbeafe; } 100% { background: transparent; } }
+@keyframes alfPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(10, 132, 255, .5); }
+  50% { box-shadow: 0 0 0 8px rgba(10, 132, 255, 0); }
+}
+@keyframes alfIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+`;
+
+function injectStyles() {
+  if (document.getElementById("alfStyles")) return;
+
+  const style = document.createElement("style");
+  style.id = "alfStyles";
+  style.textContent = APP_STYLES;
+  document.head.appendChild(style);
+}
 
 /* ==========================================================
    UTILIDADES
@@ -379,6 +549,182 @@ function populateAreas() {
 }
 
 /* ==========================================================
+   POPUPS
+   ========================================================== */
+
+function openPopup({
+  variant = "info",
+  icon = "fa-circle-info",
+  kicker = "",
+  title = "",
+  subtitle = "",
+  items = [],
+  note = "",
+  actions = "",
+  reportId = null
+}) {
+  clearTimeout(popupTimer);
+
+  popupReportId = reportId;
+
+  const overlay = $("alfOverlay");
+  const popup = $("alfPopup");
+
+  popup.className = `alf-popup alf-${variant}`;
+
+  popup.innerHTML = `
+    <button type="button" class="alf-x" data-popup-close aria-label="Cerrar">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+
+    <div class="alf-head">
+      <div class="alf-icon"><i class="fa-solid ${icon}"></i></div>
+      <span class="alf-kicker">${escapeHtml(kicker)}</span>
+      <h3>${escapeHtml(title)}</h3>
+      ${subtitle ? `<p class="alf-sub">${escapeHtml(subtitle)}</p>` : ""}
+    </div>
+
+    ${items.length || note ? `
+      <div class="alf-body">
+        ${items.length ? `
+          <ul class="alf-list">
+            ${items.map(([itemIcon, label, value]) => `
+              <li>
+                <span class="alf-li-icon"><i class="fa-solid ${itemIcon}"></i></span>
+                <div>
+                  <small>${escapeHtml(label)}</small>
+                  <strong>${escapeHtml(value)}</strong>
+                </div>
+              </li>`).join("")}
+          </ul>` : ""}
+        ${note ? `<p class="alf-note">${escapeHtml(note)}</p>` : ""}
+      </div>` : ""}
+
+    <div class="alf-foot">${actions}</div>`;
+
+  overlay.classList.remove("hidden");
+  requestAnimationFrame(() => overlay.classList.add("is-open"));
+}
+
+/* Cierra el popup. Si tiene reporte asociado, lleva a la tabla. */
+function closePopup(redirect = true) {
+  settleConfirm(false);
+
+  const overlay = $("alfOverlay");
+
+  if (!overlay || overlay.classList.contains("hidden")) return;
+
+  const reportId = popupReportId;
+
+  popupReportId = null;
+  overlay.classList.remove("is-open");
+
+  popupTimer = setTimeout(() => overlay.classList.add("hidden"), 220);
+
+  if (redirect && reportId) {
+    setTimeout(() => revealReport(reportId), 260);
+  }
+}
+
+function settleConfirm(value) {
+  if (!pendingConfirm) return;
+
+  const resolve = pendingConfirm;
+  pendingConfirm = null;
+  resolve(value);
+}
+
+function askConfirm({
+  variant = "info",
+  icon = "fa-circle-question",
+  kicker = "Confirmación",
+  title,
+  subtitle = "",
+  note = "",
+  confirmText = "Confirmar"
+}) {
+  return new Promise(resolve => {
+    settleConfirm(false);
+    pendingConfirm = resolve;
+
+    openPopup({
+      variant,
+      icon,
+      kicker,
+      title,
+      subtitle,
+      note,
+      actions: `
+        <button type="button" class="btn btn-outline" data-popup-close>Cancelar</button>
+        <button type="button" class="btn btn-primary" data-confirm-yes>${escapeHtml(confirmText)}</button>`
+    });
+  });
+}
+
+function showLockedPopup(state) {
+  const { existing, area, period, approved } = state;
+
+  openPopup({
+    variant: approved ? "approved" : "locked",
+    icon: approved ? "fa-circle-check" : "fa-lock",
+    kicker: approved ? "Reporte aprobado" : "Periodo ya presentado",
+    title: approved
+      ? `El reporte de ${area} ya fue aprobado`
+      : `Ya existe un reporte de ${area}`,
+    subtitle: periodLabel(period),
+    items: [
+      ["fa-user", "Presentado por", existing.Responsable || "—"],
+      ["fa-calendar-day", "Fecha de envío", formatDate(existing.FechaPresentacion)],
+      ["fa-paperclip", "Archivos", `${parseReportFiles(existing).length} archivo(s)`]
+    ],
+    note: approved
+      ? "Los reportes aprobados no pueden reemplazarse."
+      : "Solo puede existir un reporte por área y mes. Para actualizarlo, usa el botón Reemplazar en la tabla.",
+    reportId: existing.id,
+    actions: `
+      <button type="button" class="btn btn-primary" data-popup-close>
+        <i class="fa-solid fa-arrow-down"></i> Ver en la tabla
+      </button>
+      ${approved ? "" : `
+        <button type="button" class="btn btn-outline" data-popup-clear>Elegir otra área</button>`}`
+  });
+}
+
+function showSuccessPopup({ reportId, area, period, fileCount, replaced }) {
+  openPopup({
+    variant: "success",
+    icon: "fa-circle-check",
+    kicker: replaced ? "Reemplazo completado" : "Envío completado",
+    title: replaced
+      ? "Reporte reemplazado correctamente"
+      : "Reporte registrado correctamente",
+    subtitle: `${area} · ${periodLabel(period)}`,
+    items: [
+      ["fa-paperclip", "Archivos cargados", String(fileCount)],
+      ["fa-calendar-day", "Fecha de envío", formatDate(new Date())]
+    ],
+    note: "El reporte ya aparece en la tabla del periodo.",
+    reportId,
+    actions: `
+      <button type="button" class="btn btn-primary" data-popup-close>
+        <i class="fa-solid fa-arrow-down"></i> Ver en la tabla
+      </button>`
+  });
+}
+
+function showErrorPopup(message) {
+  openPopup({
+    variant: "error",
+    icon: "fa-triangle-exclamation",
+    kicker: "No se pudo completar",
+    title: "Ocurrió un problema",
+    note: message,
+    actions: `
+      <button type="button" class="btn btn-primary" data-popup-close>Entendido</button>`
+  });
+}
+
+/* ==========================================================
    ESTADO DEL FORMULARIO (un reporte por área y mes)
    ========================================================== */
 
@@ -386,13 +732,8 @@ function getFormState() {
   const area = $("uploadArea").value;
   const period = normalizePeriod($("uploadPeriod").value);
   const existing = findPeriodReport(area, period);
-
-  if (!existing) {
-    return { area, period, existing: null, approved: false, replacing: false, locked: false };
-  }
-
-  const approved = existing.Estado === "Aprobado";
-  const replacing = !approved && replaceKey === `${area}|${period}`;
+  const approved = existing?.Estado === "Aprobado";
+  const replacing = Boolean(existing) && !approved && replaceKey === `${area}|${period}`;
 
   return {
     area,
@@ -400,72 +741,10 @@ function getFormState() {
     existing,
     approved,
     replacing,
-    locked: !replacing
+    locked: Boolean(existing) && !replacing
   };
 }
 
-/* Tarjeta de aviso. Se usa en el candado del formulario y en la tabla. */
-function lockCard(state, actions = "", variant = "") {
-  const { area, period, existing, approved } = state;
-
-  return `
-    <div class="lock-card ${variant} ${approved ? "is-approved" : ""}">
-
-      <div class="lock-icon">
-        <i class="fa-solid ${approved ? "fa-circle-check" : "fa-lock"}"></i>
-      </div>
-
-      <div class="lock-body">
-        <span class="lock-kicker">
-          ${approved ? "Reporte aprobado" : "Reporte ya presentado"}
-        </span>
-
-        <h3>
-          ${approved
-            ? `El reporte de ${escapeHtml(area)} ya fue aprobado`
-            : `Ya existe un reporte de ${escapeHtml(area)} para este periodo`}
-        </h3>
-
-        <p class="lock-period">${escapeHtml(periodLabel(period))}</p>
-
-        <div class="lock-meta">
-          <span>
-            <i class="fa-regular fa-user"></i>
-            Presentado por ${escapeHtml(existing.Responsable || "—")}
-          </span>
-          <span>
-            <i class="fa-regular fa-calendar"></i>
-            ${escapeHtml(formatDate(existing.FechaPresentacion))}
-          </span>
-          <span>
-            <i class="fa-regular fa-file"></i>
-            ${parseReportFiles(existing).length} archivo(s)
-          </span>
-        </div>
-
-        <p class="lock-text">
-          ${approved
-            ? "No puede reemplazarse porque ya fue aprobado."
-            : "Si lo envías, reemplazará el anterior y sus archivos."}
-        </p>
-      </div>
-
-      ${actions ? `<div class="lock-actions">${actions}</div>` : ""}
-    </div>`;
-}
-
-const replaceButton = report => report.Estado === "Aprobado" ? "" : `
-  <button type="button" class="btn btn-outline btn-sm" data-replace-id="${escapeHtml(report.id)}">
-    <i class="fa-solid fa-rotate"></i> Reemplazar
-  </button>`;
-
-const actionButtons = report => `
-  <button type="button" class="row-action" data-detail="${escapeHtml(report.id)}" title="Ver detalle">
-    <i class="fa-regular fa-eye"></i>
-  </button>
-  ${replaceButton(report)}`;
-
-/* Candado sobre todo el formulario, con acceso a la tabla. */
 function renderFormLock(state) {
   const lock = $("formLock");
 
@@ -475,18 +754,32 @@ function renderFormLock(state) {
     return;
   }
 
-  lock.innerHTML = lockCard(state, `
-    <button type="button" class="btn btn-primary" data-go-summary="${escapeHtml(state.existing.id)}">
-      <i class="fa-solid fa-arrow-down"></i> Ir a la tabla
-    </button>
-    <button type="button" class="btn btn-outline" data-clear-form>
-      Elegir otra área
-    </button>`);
+  const approved = state.approved;
+
+  lock.innerHTML = `
+    <div class="alf-lock-card ${approved ? "is-approved" : ""}">
+      <div class="alf-lock-ring">
+        <i class="fa-solid ${approved ? "fa-circle-check" : "fa-lock"}"></i>
+      </div>
+      <h4>${approved ? "Reporte aprobado" : "Periodo ya presentado"}</h4>
+      <p>
+        ${approved
+          ? `El reporte de ${escapeHtml(state.area)} fue aprobado y no puede modificarse.`
+          : `${escapeHtml(state.area)} ya presentó un reporte en ${escapeHtml(periodLabel(state.period))}.`}
+      </p>
+      <div class="alf-lock-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-go-row="${escapeHtml(state.existing.id)}">
+          <i class="fa-solid fa-arrow-down"></i> Ver en la tabla
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" data-clear-form>
+          Elegir otra área
+        </button>
+      </div>
+    </div>`;
 
   lock.classList.remove("hidden");
 }
 
-/* Banner que aparece cuando se está reemplazando un reporte. */
 function renderReplaceBanner(state) {
   const banner = $("replaceBanner");
 
@@ -500,15 +793,14 @@ function renderReplaceBanner(state) {
     <i class="fa-solid fa-rotate"></i>
     <div>
       <strong>Reemplazando el reporte de ${escapeHtml(state.area)}</strong>
-      <span>${escapeHtml(periodLabel(state.period))}. Al enviar, los archivos anteriores se eliminarán.</span>
+      <span>${escapeHtml(periodLabel(state.period))} · Los archivos anteriores se enviarán a la papelera al guardar.</span>
     </div>
     <button type="button" class="btn btn-outline btn-sm" data-clear-form>Cancelar</button>`;
 
   banner.classList.remove("hidden");
 }
 
-/* Activa o desactiva el botón de envío según el estado. */
-function setSubmitting(button, loading) {
+function setSubmitting(button, loading = false) {
   const state = getFormState();
 
   button.disabled = loading || state.locked;
@@ -523,41 +815,42 @@ function setSubmitting(button, loading) {
     : `<i class="fa-solid fa-paper-plane"></i> Registrar reporte`;
 }
 
-/* Recalcula formulario y tabla. Con reveal = true baja a la tabla si está bloqueado. */
+/* Recalcula formulario y tabla. Con reveal = true muestra el popup si el periodo ya está presentado. */
 function refreshUploadState({ reveal = false } = {}) {
   const state = getFormState();
 
-  renderPeriodSummary();
+  renderPeriodSummary(state);
   renderFormLock(state);
   renderReplaceBanner(state);
-  setSubmitting($("submitReportBtn"), false);
+  setSubmitting($("submitReportBtn"));
 
   if (reveal && state.locked) {
-    revealReport(state.existing.id);
+    showLockedPopup(state);
   }
 }
 
 /* ==========================================================
-   TABLA DEL PERIODO (todas las áreas o historial de un área)
+   TABLA DEL PERIODO
    ========================================================== */
 
-function renderPeriodSummary() {
+const actionButtons = report => `
+  <button type="button" class="row-action" data-detail="${escapeHtml(report.id)}" title="Ver detalle">
+    <i class="fa-regular fa-eye"></i>
+  </button>
+  ${report.Estado === "Aprobado" ? "" : `
+    <button type="button" class="btn btn-outline btn-sm" data-replace-id="${escapeHtml(report.id)}">
+      <i class="fa-solid fa-rotate"></i> Reemplazar
+    </button>`}`;
+
+function renderPeriodSummary(state = getFormState()) {
   const container = $("periodSummary");
   if (!container) return;
 
-  const state = getFormState();
   const period = state.period || currentPeriod();
 
   container.innerHTML = state.area
     ? areaHistoryHtml(state.area, period, state)
     : allAreasHtml(period);
-}
-
-function summaryCallout(state) {
-  return `
-    <div id="summaryCallout" class="summary-callout">
-      ${lockCard(state, actionButtons(state.existing), "inline")}
-    </div>`;
 }
 
 function areaHistoryHtml(area, period, state) {
@@ -566,10 +859,10 @@ function areaHistoryHtml(area, period, state) {
     .sort((a, b) => reportPeriod(b).localeCompare(reportPeriod(a)));
 
   const pendingRow = state.existing ? "" : `
-    <tr class="is-pending">
+    <tr class="alf-pending">
       <td><strong>${escapeHtml(periodLabel(period))}</strong></td>
-      <td colspan="5" class="muted">Aún no hay reporte para este mes</td>
-      <td class="actions">
+      <td colspan="5" class="alf-muted">Aún no hay reporte para este mes</td>
+      <td class="alf-actions">
         <button type="button" class="btn btn-primary btn-sm" data-focus-form>
           <i class="fa-solid fa-plus"></i> Presentar
         </button>
@@ -578,7 +871,7 @@ function areaHistoryHtml(area, period, state) {
 
   const rows = history.map(report => `
     <tr data-row-id="${escapeHtml(report.id)}"
-        class="${reportPeriod(report) === period ? "is-current" : ""}">
+        class="${reportPeriod(report) === period ? "alf-current" : ""}">
       <td>${escapeHtml(periodLabel(reportPeriod(report)))}</td>
       <td>
         <strong>${escapeHtml(reportTitle(report))}</strong>
@@ -592,7 +885,7 @@ function areaHistoryHtml(area, period, state) {
       <td>${escapeHtml(report.Responsable || "—")}</td>
       <td>${formatDate(report.FechaPresentacion)}</td>
       <td>${parseReportFiles(report).length}</td>
-      <td class="actions">${actionButtons(report)}</td>
+      <td class="alf-actions">${actionButtons(report)}</td>
     </tr>`).join("");
 
   return `
@@ -603,8 +896,6 @@ function areaHistoryHtml(area, period, state) {
       </div>
       <button type="button" class="text-btn" data-clear-area>Ver todas las áreas</button>
     </div>
-
-    ${state.locked ? summaryCallout(state) : ""}
 
     <div class="table-wrap">
       <table>
@@ -634,11 +925,11 @@ function allAreasHtml(period) {
 
     if (!report) {
       return `
-        <tr class="is-pending">
+        <tr class="alf-pending">
           <td><strong>${escapeHtml(area)}</strong></td>
           <td><span class="status-pill status-pendiente">Pendiente</span></td>
-          <td colspan="3" class="muted">Sin reporte presentado</td>
-          <td class="actions">
+          <td colspan="3" class="alf-muted">Sin reporte presentado</td>
+          <td class="alf-actions">
             <button type="button" class="btn btn-primary btn-sm" data-pick-area="${escapeHtml(area)}">
               <i class="fa-solid fa-plus"></i> Presentar
             </button>
@@ -657,7 +948,7 @@ function allAreasHtml(period) {
         <td>${escapeHtml(report.Responsable || "—")}</td>
         <td>${formatDate(report.FechaPresentacion)}</td>
         <td>${parseReportFiles(report).length}</td>
-        <td class="actions">${actionButtons(report)}</td>
+        <td class="alf-actions">${actionButtons(report)}</td>
       </tr>`;
   }).join("");
 
@@ -693,14 +984,23 @@ function allAreasHtml(period) {
 
 function revealReport(id) {
   const row = document.querySelector(`[data-row-id="${CSS.escape(String(id))}"]`);
-  const target = $("summaryCallout") || row || $("periodSummary");
+  const target = row || $("periodSummary");
 
   target?.scrollIntoView({ behavior: "smooth", block: "center" });
 
-  if (row) {
-    row.classList.add("row-flash");
-    setTimeout(() => row.classList.remove("row-flash"), 2600);
-  }
+  if (!row) return;
+
+  row.classList.remove("alf-flash");
+  void row.offsetWidth;
+  row.classList.add("alf-flash");
+
+  const button = row.querySelector("[data-replace-id]");
+  button?.classList.add("alf-pulse");
+
+  setTimeout(() => {
+    row.classList.remove("alf-flash");
+    button?.classList.remove("alf-pulse");
+  }, 2800);
 }
 
 function scrollToForm() {
@@ -720,7 +1020,12 @@ function startReplace(id) {
   if (!report) return;
 
   if (report.Estado === "Aprobado") {
-    toast("Este reporte ya fue aprobado y no puede reemplazarse.", "error");
+    showLockedPopup({
+      area: report.Area,
+      period: reportPeriod(report),
+      existing: report,
+      approved: true
+    });
     return;
   }
 
@@ -928,7 +1233,17 @@ async function approveReport(button) {
 
   if (!report) return;
 
-  if (!confirm("¿Confirmas que deseas aprobar este reporte?")) return;
+  const confirmed = await askConfirm({
+    variant: "approved",
+    icon: "fa-circle-check",
+    kicker: "Confirmar aprobación",
+    title: "Aprobar este reporte",
+    subtitle: `${reportCode(report)} · ${report.Area || ""}`,
+    note: "Una vez aprobado, el reporte no podrá reemplazarse.",
+    confirmText: "Sí, aprobar"
+  });
+
+  if (!confirmed) return;
 
   button.disabled = true;
 
@@ -937,15 +1252,23 @@ async function approveReport(button) {
 
     report.Estado = "Aprobado";
 
-    toast("Reporte aprobado correctamente.", "success");
-
     closeModals();
     renderDashboard();
     renderTables();
     refreshUploadState();
 
+    openPopup({
+      variant: "approved",
+      icon: "fa-circle-check",
+      kicker: "Aprobación completada",
+      title: "Reporte aprobado",
+      subtitle: `${report.Area || ""} · ${periodLabel(reportPeriod(report))}`,
+      note: "El reporte quedó aprobado y bloqueado para reemplazo.",
+      actions: `<button type="button" class="btn btn-primary" data-popup-close>Entendido</button>`
+    });
+
   } catch (error) {
-    toast(error.message, "error");
+    showErrorPopup(error.message || "No se pudo aprobar el reporte.");
 
   } finally {
     button.disabled = false;
@@ -957,29 +1280,30 @@ async function approveReport(button) {
    ========================================================== */
 
 function bindTableActions() {
-  document.addEventListener("click", async event => {
-    const target = event.target;
+  const actions = [
+    ["[data-replace-id]", el => startReplace(el.dataset.replaceId)],
+    ["[data-pick-area]", el => pickArea(el.dataset.pickArea)],
+    ["[data-go-row]", el => revealReport(el.dataset.goRow)],
+    ["[data-focus-form]", () => scrollToForm()],
+    ["[data-clear-area]", () => clearArea()],
+    ["[data-clear-form]", () => clearForm()],
+    ["[data-popup-clear]", () => { closePopup(false); clearArea(); }],
+    ["[data-popup-close]", () => closePopup(true)],
+    ["[data-confirm-yes]", () => { settleConfirm(true); closePopup(false); }],
+    ["[data-preview-index]", el => {
+      const report = findReport(el.dataset.previewReport);
+      if (report) openFilePreview(report, Number(el.dataset.previewIndex));
+    }],
+    ["[data-detail]", el => openDetail(el.dataset.detail)],
+    ["[data-approve]", el => approveReport(el)]
+  ];
 
-    const actions = [
-      ["[data-replace-id]", el => startReplace(el.dataset.replaceId)],
-      ["[data-pick-area]", el => pickArea(el.dataset.pickArea)],
-      ["[data-go-summary]", el => revealReport(el.dataset.goSummary)],
-      ["[data-clear-form]", () => clearForm()],
-      ["[data-clear-area]", () => clearArea()],
-      ["[data-focus-form]", () => scrollToForm()],
-      ["[data-preview-index]", el => {
-        const report = findReport(el.dataset.previewReport);
-        if (report) openFilePreview(report, Number(el.dataset.previewIndex));
-      }],
-      ["[data-detail]", el => openDetail(el.dataset.detail)],
-      ["[data-approve]", el => approveReport(el)]
-    ];
-
+  document.addEventListener("click", event => {
     for (const [selector, handler] of actions) {
-      const el = target.closest(selector);
+      const el = event.target.closest(selector);
 
       if (el) {
-        await handler(el);
+        handler(el);
         return;
       }
     }
@@ -1095,7 +1419,7 @@ const setProgress = percentage =>
 const setProgressText = text =>
   ($("uploadProgressText").textContent = text);
 
-/* Elimina de SharePoint los archivos del reporte anterior. */
+/* Elimina de SharePoint los archivos del reporte anterior que no se reutilizaron. */
 async function removeOldFiles(report, newFiles) {
   const keep = new Set(newFiles.map(file => file.id).filter(Boolean));
 
@@ -1121,6 +1445,17 @@ async function removeOldFiles(report, newFiles) {
   }
 }
 
+function resetForm(period) {
+  replaceKey = null;
+
+  $("uploadForm").reset();
+  $("uploadPeriod").value = period || selectedPeriodValue();
+  $("uploadProgress").classList.add("hidden");
+
+  selectedFiles = [];
+  renderSelectedFiles();
+}
+
 /* ==========================================================
    REGISTRO Y REEMPLAZO DE REPORTES
    ========================================================== */
@@ -1136,12 +1471,8 @@ async function submitReport(event) {
     return toast("Completa los campos obligatorios.", "error");
   }
 
-  if (state.approved) {
-    return toast("Este reporte ya fue aprobado y no puede reemplazarse.", "error");
-  }
-
   if (state.locked) {
-    return toast("Este periodo ya tiene un reporte. Usa Reemplazar en la tabla.", "error");
+    return showLockedPopup(state);
   }
 
   if (!selectedFiles.length) {
@@ -1150,11 +1481,18 @@ async function submitReport(event) {
 
   if (!validateFiles()) return;
 
-  if (state.replacing && !confirm(
-    `Vas a reemplazar el reporte de ${state.area} para ${periodLabel(state.period)}.\n\n` +
-    "Los archivos anteriores se eliminarán de SharePoint. ¿Continuar?"
-  )) {
-    return;
+  if (state.replacing) {
+    const confirmed = await askConfirm({
+      variant: "info",
+      icon: "fa-rotate",
+      kicker: "Confirmar reemplazo",
+      title: `Reemplazar el reporte de ${state.area}`,
+      subtitle: periodLabel(state.period),
+      note: "Los archivos anteriores se enviarán a la papelera de SharePoint.",
+      confirmText: "Sí, reemplazar"
+    });
+
+    if (!confirmed) return;
   }
 
   const button = $("submitReportBtn");
@@ -1207,66 +1545,88 @@ async function submitReport(event) {
       ArchivosJSON: JSON.stringify(uploadedFiles)
     };
 
+    let reportId = state.existing?.id || null;
+
     if (state.existing) {
       await GraphService.updateReportRecord(state.existing.id, fields);
       await removeOldFiles(state.existing, uploadedFiles);
     } else {
-      await GraphService.createReportRecord({
+      const created = await GraphService.createReportRecord({
         ...fields,
         Codigo: `RPT-${year}${month}-${String(Date.now()).slice(-5)}`
       });
+
+      reportId = created?.id || null;
     }
 
     setProgress(100);
     setProgressText("Registro completado.");
 
-    toast(
-      state.existing
-        ? "Reporte reemplazado correctamente."
-        : "Reporte registrado correctamente.",
-      "success"
-    );
-
-    replaceKey = null;
-
-    $("uploadForm").reset();
-    $("uploadPeriod").value = selectedPeriodValue();
-
-    selectedFiles = [];
-    renderSelectedFiles();
-
+    resetForm(state.period);
     await loadReports();
+
+    showSuccessPopup({
+      reportId,
+      area: state.area,
+      period: state.period,
+      fileCount: uploadedFiles.length,
+      replaced: Boolean(state.existing)
+    });
 
   } catch (error) {
     console.error("Error registrando reporte:", error);
-    toast(error.message || "No se pudo registrar el reporte.", "error");
+    showErrorPopup(error.message || "No se pudo registrar el reporte.");
 
   } finally {
-    setSubmitting(button, false);
+    setSubmitting(button);
   }
 }
 
 /* ==========================================================
-   CONSTRUCCIÓN DE ELEMENTOS DEL FORMULARIO
+   CONSTRUCCIÓN DE ELEMENTOS DEL FORMULARIO Y POPUP
    ========================================================== */
 
 function buildUploadExtras() {
+  injectStyles();
+
   const form = $("uploadForm");
 
   const banner = document.createElement("div");
   banner.id = "replaceBanner";
-  banner.className = "replace-banner hidden";
+  banner.className = "alf-banner hidden";
   form.insertBefore(banner, form.firstElementChild);
 
   const lock = document.createElement("div");
   lock.id = "formLock";
-  lock.className = "form-lock hidden";
+  lock.className = "alf-form-lock hidden";
   form.appendChild(lock);
 
   const summary = document.createElement("article");
   summary.id = "periodSummary";
   summary.className = "panel period-summary";
   $("view-upload").appendChild(summary);
+
+  const overlay = document.createElement("div");
+  overlay.id = "alfOverlay";
+  overlay.className = "alf-overlay hidden";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.innerHTML = `<div class="alf-popup" id="alfPopup"></div>`;
+  document.body.appendChild(overlay);
+
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) closePopup(true);
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+
+    if (!$("alfOverlay").classList.contains("hidden")) {
+      closePopup(true);
+    } else {
+      closeModals();
+    }
+  });
 }
 
 /* ==========================================================

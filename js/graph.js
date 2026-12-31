@@ -1,7 +1,6 @@
 window.GraphService = (() => {
 
   const cfg = () => window.APP_CONFIG;
-  const base = () => cfg().graph.baseUrl;
   const CHUNK_SIZE = 5 * 1024 * 1024; // múltiplo de 320 KiB, requerido por Graph
 
   /* ---------- Utilidades ---------- */
@@ -44,7 +43,9 @@ window.GraphService = (() => {
       headers.set("Content-Type", "application/json");
     }
 
-    const url = path.startsWith("https://") ? path : `${base()}${path}`;
+    const url = path.startsWith("https://")
+      ? path
+      : `${cfg().graph.baseUrl}${path}`;
 
     const response = await fetch(url, { ...options, headers });
 
@@ -215,6 +216,7 @@ window.GraphService = (() => {
       );
   }
 
+  /* Crea un registro nuevo. Devuelve el item con su id. */
   async function createReportRecord(fields) {
     const siteId = await resolveSite();
     const listId = await resolveReportsList();
@@ -225,21 +227,26 @@ window.GraphService = (() => {
     });
   }
 
-  /* Solo cambia Estado. Si se pasa una observación, también actualiza Descripcion. */
-  async function updateReportStatus(itemId, status, observation) {
+  /* Actualiza los campos de un registro existente (reemplazo de reporte). */
+  async function updateReportRecord(itemId, fields) {
     const siteId = await resolveSite();
     const listId = await resolveReportsList();
 
+    return request(`/sites/${siteId}/lists/${listId}/items/${itemId}/fields`, {
+      method: "PATCH",
+      body: JSON.stringify(fields)
+    });
+  }
+
+  /* Solo cambia Estado. Si se pasa una observación, también actualiza Descripcion. */
+  async function updateReportStatus(itemId, status, observation) {
     const fields = { Estado: status };
 
     if (observation !== undefined) {
       fields.Descripcion = observation;
     }
 
-    return request(`/sites/${siteId}/lists/${listId}/items/${itemId}/fields`, {
-      method: "PATCH",
-      body: JSON.stringify(fields)
-    });
+    return updateReportRecord(itemId, fields);
   }
 
   /* ---------- Carpetas y archivos ---------- */
@@ -287,7 +294,9 @@ window.GraphService = (() => {
     const driveId = await resolveDrive();
 
     const safeName = file.name.replace(/[\\/:*?"<>|#%{}~&]/g, "_");
-    const folder = [cfg().sharepoint.rootFolder, relativeFolder].filter(Boolean).join("/");
+    const folder = [cfg().sharepoint.rootFolder, relativeFolder]
+      .filter(Boolean)
+      .join("/");
 
     const endpoint =
       `/drives/${driveId}/root:/${encodePath(folder)}/${encodeURIComponent(safeName)}:/createUploadSession`;
@@ -342,16 +351,15 @@ window.GraphService = (() => {
     return uploadedItem || { name: safeName, size: file.size };
   }
 
-  async function listDriveFiles(folderPath = "") {
+  /* Elimina un archivo de SharePoint (queda en la papelera de la biblioteca). */
+  async function deleteDriveItem(itemId) {
+    if (!itemId) return null;
+
     const driveId = await resolveDrive();
 
-    const fullPath = [cfg().sharepoint.rootFolder, folderPath].filter(Boolean).join("/");
-
-    const endpoint = fullPath
-      ? `/drives/${driveId}/root:/${encodePath(fullPath)}:/children`
-      : `/drives/${driveId}/root/children`;
-
-    return requestAllPages(`${endpoint}?$top=200`);
+    return request(`/drives/${driveId}/items/${itemId}`, {
+      method: "DELETE"
+    });
   }
 
   /* Vista previa temporal de Microsoft. La URL no se guarda. */
@@ -377,28 +385,6 @@ window.GraphService = (() => {
     return preview.getUrl;
   }
 
-    /* Actualiza los campos de un registro existente (reemplazo de reporte). */
-  async function updateReportRecord(itemId, fields) {
-    const siteId = await resolveSite();
-    const listId = await resolveReportsList();
-
-    return request(`/sites/${siteId}/lists/${listId}/items/${itemId}/fields`, {
-      method: "PATCH",
-      body: JSON.stringify(fields)
-    });
-  }
-
-  /* Elimina un archivo de SharePoint (queda en la papelera de la biblioteca). */
-  async function deleteDriveItem(itemId) {
-    if (!itemId) return null;
-
-    const driveId = await resolveDrive();
-
-    return request(`/drives/${driveId}/items/${itemId}`, {
-      method: "DELETE"
-    });
-  }
-
   /* ---------- API pública ---------- */
 
   return {
@@ -411,10 +397,11 @@ window.GraphService = (() => {
     getCurrentUser,
     listReports,
     createReportRecord,
+    updateReportRecord,
     updateReportStatus,
     createFolderIfMissing,
     uploadFile,
-    listDriveFiles,
+    deleteDriveItem,
     getFilePreviewUrl
   };
 
