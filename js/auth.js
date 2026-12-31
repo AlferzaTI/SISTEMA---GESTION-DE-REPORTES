@@ -29,11 +29,11 @@ window.AuthService = (() => {
     }
 
     if (initialized) {
-      return {
-        configured: true,
-        accounts
-      };
-    }
+  return {
+    configured: true,
+    account
+  };
+}
 
     const authConfig = APP_CONFIG.auth;
 
