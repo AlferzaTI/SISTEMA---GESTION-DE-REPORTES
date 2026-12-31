@@ -623,6 +623,33 @@ window.GraphService = (() => {
     );
   }
 
+
+  async function getFilePreviewUrl(itemId) {
+  const driveId = APP_CONFIG.sharepoint.driveId;
+
+  if (!driveId || !itemId) {
+    throw new Error(
+      "Falta el identificador del documento en SharePoint."
+    );
+  }
+
+  const preview = await request(
+    `/drives/${driveId}/items/${itemId}/preview`,
+    {
+      method: "POST",
+      body: JSON.stringify({})
+    }
+  );
+
+  if (!preview?.getUrl) {
+    throw new Error(
+      "SharePoint no devolvió una vista previa para este archivo."
+    );
+  }
+
+  return preview.getUrl;
+}
+
   // =========================================================
   // EXPORTAR FUNCIONES
   // =========================================================

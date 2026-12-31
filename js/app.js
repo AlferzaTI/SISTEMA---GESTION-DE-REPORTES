@@ -789,7 +789,7 @@ async function openFilePreview(report, index) {
   }
 
   try {
-    const previewUrl = await GraphService.getFilePreviewUrl(file.id);
+    const previewUrl = await getFilePreviewUrl(file.id);
 
     if (requestId !== previewRequestId) return;
 
