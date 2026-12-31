@@ -5,10 +5,6 @@
 
 const $ = id => document.getElementById(id);
 
-const DemoData = {
-  reports: []
-};
-
 let reports = [];
 let selectedFiles = [];
 let currentUser = null;
@@ -17,10 +13,8 @@ const viewNames = {
   dashboard: "Panel principal",
   reports: "Reportes",
   upload: "Presentar reporte",
-  calendar: "Calendario de entregas",
   review: "Revisión y aprobación",
   history: "Histórico",
-  indicators: "Indicadores",
   notifications: "Notificaciones",
   admin: "Administración"
 };
@@ -478,15 +472,7 @@ function renderTables() {
   $("reportCount").textContent =
     `${filtered.length} reportes`;
 
-  const selectedPeriod = $("globalPeriod").value;
-
-  const history = reports.filter(report => {
-    const period = normalizePeriod(
-      report.Periodo || report.Period
-    );
-
-    return period && period !== selectedPeriod;
-  });
+  /* HISTÓRICO: muestra todos los reportes, ordenados por fecha */
 
   const historyQuery =
     ($("historySearch")?.value || "").toLowerCase();
@@ -494,33 +480,39 @@ function renderTables() {
   const historyArea = $("historyArea")?.value || "";
   const historyYear = $("historyYear")?.value || "";
 
-  const historyFiltered = history.filter(report => {
-    const text = [
-      report.Titulo,
-      report.Title,
-      report.Area,
-      report.Codigo
-    ].join(" ").toLowerCase();
+  const historyFiltered = [...reports]
+    .sort((a, b) =>
+      new Date(b.FechaPresentacion || 0) -
+      new Date(a.FechaPresentacion || 0)
+    )
+    .filter(report => {
+      const text = [
+        report.Titulo,
+        report.Title,
+        report.Area,
+        report.Codigo,
+        report.Responsable
+      ].join(" ").toLowerCase();
 
-    const period = normalizePeriod(
-      report.Periodo || report.Period
-    );
+      const period = normalizePeriod(
+        report.Periodo || report.Period
+      );
 
-    return (
-      (!historyQuery || text.includes(historyQuery)) &&
-      (!historyArea || report.Area === historyArea) &&
-      (!historyYear || period.startsWith(historyYear))
-    );
-  });
+      return (
+        (!historyQuery || text.includes(historyQuery)) &&
+        (!historyArea || report.Area === historyArea) &&
+        (!historyYear || period.startsWith(historyYear))
+      );
+    });
 
   $("historyTable").innerHTML =
     historyFiltered.map(
-      report => reportRow(report, true)
+      report => reportRow(report)
     ).join("") ||
     `
       <tr>
-        <td colspan="6" class="table-empty">
-          No hay reportes históricos para los filtros seleccionados.
+        <td colspan="7" class="table-empty">
+          No hay reportes que coincidan con los filtros.
         </td>
       </tr>
     `;
@@ -535,7 +527,7 @@ function renderTables() {
     review.map(report => reportRow(report)).join("") ||
     `
       <tr>
-        <td colspan="6" class="table-empty">
+        <td colspan="7" class="table-empty">
           No hay reportes por revisar.
         </td>
       </tr>
@@ -644,7 +636,7 @@ function openDetail(id) {
   const files = parseReportFiles(report);
 
   const fileHtml = files.length
-    ? files.map(file => `
+    ? files.map((file, index) => `
         <div class="selected-file">
           <i class="fa-solid ${fileIcon(file.name)}"></i>
 
@@ -656,19 +648,31 @@ function openDetail(id) {
               : ""}
           </small>
 
-          ${
-            file.webUrl
-              ? `
-                <a
-                  class="btn btn-outline"
-                  href="${escapeHtml(file.webUrl)}"
-                  target="_blank"
-                  rel="noopener noreferrer">
-                  Abrir
-                </a>
-              `
-              : ""
-          }
+          <div class="file-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-preview-report="${escapeHtml(report.id)}"
+              data-preview-index="${index}">
+              <i class="fa-regular fa-eye"></i>
+              Ver
+            </button>
+
+            ${
+              file.webUrl
+                ? `
+                  <a
+                    class="btn btn-outline btn-sm"
+                    href="${escapeHtml(file.webUrl)}"
+                    target="_blank"
+                    rel="noopener noreferrer">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    Abrir
+                  </a>
+                `
+                : ""
+            }
+          </div>
         </div>
       `).join("")
     : `
@@ -723,10 +727,108 @@ function openDetail(id) {
   $("detailModal").classList.remove("hidden");
 }
 
+/* ==========================================================
+   VISTA PREVIA DEL DOCUMENTO
+   ========================================================== */
+
+let previewRequestId = 0;
+
+function showPreviewFallback(file, message) {
+  $("previewBody").innerHTML = `
+    <div class="preview-fallback">
+      <div class="preview-fallback-icon">
+        <i class="fa-solid ${fileIcon(file.name)}"></i>
+      </div>
+      <h3>Vista previa no disponible</h3>
+      <p>${escapeHtml(message)}</p>
+      <small>Puedes abrir el documento original con el botón de la parte inferior.</small>
+    </div>
+  `;
+}
+
+async function openFilePreview(report, index) {
+  const files = parseReportFiles(report);
+  const file = files[index];
+
+  if (!file) return;
+
+  closeModals();
+
+  const requestId = ++previewRequestId;
+
+  $("previewTitle").textContent = file.name || "Documento";
+
+  $("previewMeta").textContent =
+    `${report.Codigo || report.id || ""} · ${report.Area || ""}`;
+
+  const originalLink = $("openOriginalLink");
+
+  if (file.webUrl) {
+    originalLink.href = file.webUrl;
+    originalLink.classList.remove("disabled");
+  } else {
+    originalLink.removeAttribute("href");
+    originalLink.classList.add("disabled");
+  }
+
+  $("previewBody").innerHTML = `
+    <div class="preview-loading">
+      <i class="fa-solid fa-spinner fa-spin"></i>
+      <span>Cargando vista previa...</span>
+    </div>
+  `;
+
+  $("previewModal").classList.remove("hidden");
+
+  if (!file.id) {
+    showPreviewFallback(
+      file,
+      "Este registro no tiene el identificador del archivo. Los archivos nuevos sí permiten vista previa."
+    );
+    return;
+  }
+
+  try {
+    const previewUrl = await GraphService.getFilePreviewUrl(file.id);
+
+    if (requestId !== previewRequestId) return;
+
+    $("previewBody").innerHTML = `
+      <iframe
+        src="${escapeHtml(previewUrl)}"
+        title="${escapeHtml(file.name)}"
+        allow="fullscreen">
+      </iframe>
+    `;
+
+  } catch (error) {
+    console.error("Error generando vista previa:", error);
+
+    if (requestId !== previewRequestId) return;
+
+    showPreviewFallback(
+      file,
+      error.message || "No se pudo generar la vista previa."
+    );
+  }
+}
+
+function closePreview() {
+  previewRequestId++;
+
+  $("previewBody").innerHTML = `
+    <div class="empty-state">
+      Selecciona un documento.
+    </div>
+  `;
+}
+
 function closeModals() {
   document.querySelectorAll(".modal").forEach(modal => {
     modal.classList.add("hidden");
   });
+
+  closePreview();
 }
 
 /* ==========================================================
@@ -735,6 +837,27 @@ function closeModals() {
 
 function bindTableActions() {
   document.addEventListener("click", async event => {
+    const previewButton = event.target.closest(
+      "[data-preview-index]"
+    );
+
+    if (previewButton) {
+      const report = reports.find(
+        item =>
+          String(item.id) ===
+          String(previewButton.dataset.previewReport)
+      );
+
+      if (report) {
+        openFilePreview(
+          report,
+          Number(previewButton.dataset.previewIndex)
+        );
+      }
+
+      return;
+    }
+
     const detail = event.target.closest("[data-detail]");
 
     if (detail) {
@@ -1100,28 +1223,6 @@ async function submitReport(event) {
 }
 
 /* ==========================================================
-   POWER BI
-   ========================================================== */
-
-async function loadPowerBI() {
-  const config = APP_CONFIG.powerbi;
-
-  if (!config.enabled || !config.embedUrl) {
-    toast(
-      "Power BI todavía no está configurado.",
-      "error"
-    );
-
-    return;
-  }
-
-  toast(
-    "La integración de Power BI requiere configurar su autenticación y el método de inserción.",
-    "info"
-  );
-}
-
-/* ==========================================================
    INICIALIZACIÓN
    ========================================================== */
 
@@ -1130,11 +1231,6 @@ async function initializeApp() {
   bindTableActions();
   bindUpload();
   populateAreas();
-
-  $("loadPowerBiBtn")?.addEventListener(
-    "click",
-    loadPowerBI
-  );
 
   const period = currentPeriod();
 

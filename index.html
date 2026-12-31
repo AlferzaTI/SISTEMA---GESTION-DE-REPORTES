@@ -106,11 +106,6 @@
           <span>Presentar reporte</span>
         </button>
 
-        <button class="nav-item" data-view="calendar">
-          <i class="fa-regular fa-calendar-days"></i>
-          <span>Calendario de entregas</span>
-        </button>
-
         <button class="nav-item" data-view="review">
           <i class="fa-solid fa-clipboard-check"></i>
           <span>Revisión y aprobación</span>
@@ -120,20 +115,6 @@
         <button class="nav-item" data-view="history">
           <i class="fa-solid fa-clock-rotate-left"></i>
           <span>Histórico</span>
-        </button>
-
-      </nav>
-
-
-      <div class="nav-caption nav-caption-spaced">
-        ANÁLISIS
-      </div>
-
-      <nav class="side-nav">
-
-        <button class="nav-item" data-view="indicators">
-          <i class="fa-solid fa-chart-line"></i>
-          <span>Indicadores</span>
         </button>
 
       </nav>
@@ -680,39 +661,6 @@
         </section>
 
 
-        <!-- CALENDARIO -->
-        <section id="view-calendar" class="view">
-
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">PLANIFICACIÓN</div>
-              <h1>Calendario de entregas</h1>
-              <p>
-                Consulta las obligaciones de presentación por área y periodo.
-              </p>
-            </div>
-          </div>
-
-          <article class="panel">
-
-            <div class="panel-heading">
-              <div>
-                <h2>Programación mensual</h2>
-                <p>La programación se administra desde SharePoint.</p>
-              </div>
-
-              <span class="subtle-tag">Vista inicial</span>
-            </div>
-
-            <div id="calendarContent" class="empty-state">
-              Configura la lista de programación para visualizar las fechas límite.
-            </div>
-
-          </article>
-
-        </section>
-
-
         <!-- REVISIÓN -->
         <section id="view-review" class="view">
 
@@ -746,6 +694,7 @@
                     <th>REPORTE</th>
                     <th>ÁREA</th>
                     <th>RESPONSABLE</th>
+                    <th>PERIODO</th>
                     <th>FECHA</th>
                     <th>ESTADO</th>
                     <th></th>
@@ -754,7 +703,7 @@
 
                 <tbody id="reviewTable">
                   <tr>
-                    <td colspan="6" class="table-empty">
+                    <td colspan="7" class="table-empty">
                       No hay reportes pendientes de revisión.
                     </td>
                   </tr>
@@ -776,7 +725,7 @@
             <div>
               <div class="eyebrow">CONSULTA INSTITUCIONAL</div>
               <h1>Histórico</h1>
-              <p>Recupera reportes de periodos anteriores.</p>
+              <p>Consulta todos los reportes registrados, de cualquier periodo.</p>
             </div>
           </div>
 
@@ -814,8 +763,9 @@
                   <tr>
                     <th>REPORTE</th>
                     <th>ÁREA</th>
-                    <th>PERIODO</th>
                     <th>RESPONSABLE</th>
+                    <th>PERIODO</th>
+                    <th>FECHA</th>
                     <th>ESTADO</th>
                     <th></th>
                   </tr>
@@ -823,7 +773,7 @@
 
                 <tbody id="historyTable">
                   <tr>
-                    <td colspan="6" class="table-empty">
+                    <td colspan="7" class="table-empty">
                       No hay información histórica disponible.
                     </td>
                   </tr>
@@ -834,62 +784,6 @@
             </div>
 
           </article>
-
-        </section>
-
-
-        <!-- INDICADORES -->
-        <section id="view-indicators" class="view">
-
-          <div class="page-heading">
-            <div>
-              <div class="eyebrow">ANÁLISIS DE GESTIÓN</div>
-              <h1>Indicadores</h1>
-              <p>
-                Consulta los indicadores capturados y los informes Power BI autorizados.
-              </p>
-            </div>
-          </div>
-
-          <div class="panel powerbi-panel">
-
-            <div class="panel-heading">
-              <div>
-                <h2>Panel Power BI</h2>
-                <p>
-                  Espacio para integrar informes de gestión publicados.
-                </p>
-              </div>
-
-              <span class="subtle-tag">Integración configurable</span>
-            </div>
-
-            <div id="powerBiContainer" class="powerbi-placeholder">
-
-              <div class="powerbi-symbol">
-                <i class="fa-solid fa-chart-column"></i>
-              </div>
-
-              <h3>Informe de Power BI</h3>
-
-              <p>
-                Configura el ID del informe, el grupo de trabajo y los permisos de Power BI para mostrarlo aquí.
-              </p>
-
-              <button
-                id="loadPowerBiBtn"
-                class="btn btn-outline">
-                <i class="fa-solid fa-plug"></i>
-                Cargar informe configurado
-              </button>
-
-              <small>
-                Los informes privados requieren autenticación y permisos de Power BI.
-              </small>
-
-            </div>
-
-          </div>
 
         </section>
 
@@ -1002,7 +896,7 @@
   </div>
 
 
-  <!-- MODAL VISTA PREVIA -->
+  <!-- MODAL VISTA PREVIA DEL DOCUMENTO -->
   <div
     id="previewModal"
     class="modal hidden"
@@ -1044,9 +938,9 @@
           class="btn btn-outline"
           href="#"
           target="_blank"
-          rel="noopener">
+          rel="noopener noreferrer">
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
-          Abrir en SharePoint
+          Abrir en nueva pestaña
         </a>
 
         <button class="btn btn-primary" data-close-modal>
@@ -1101,9 +995,6 @@
   <!-- NOTIFICACIONES DEL SISTEMA -->
   <div id="toastContainer" class="toast-container"></div>
 
-
-  <!-- LIBRERÍAS -->
-  <script src="https://cdn.jsdelivr.net/npm/powerbi-client@2.23.1/dist/powerbi.min.js"></script>
 
   <!-- CONFIGURACIÓN Y SERVICIOS -->
   <script src="js/config.js"></script>
