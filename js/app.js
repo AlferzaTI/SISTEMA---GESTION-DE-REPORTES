@@ -9,6 +9,7 @@ let reports = [];
 let selectedFiles = [];
 let currentUser = null;
 let previewRequestId = 0;
+let replaceKey = null; // "Área|YYYY-MM" cuando el usuario eligió reemplazar
 
 const VIEW_NAMES = {
   dashboard: "Panel principal",
@@ -121,7 +122,6 @@ const reportTitle = report => report.Titulo || report.Title || "Reporte sin tít
 const reportCode = report => report.Codigo || report.CodigoReporte || report.id || "—";
 const findReport = id => reports.find(report => String(report.id) === String(id));
 
-/* Un reporte por área y periodo: busca el ya presentado, si existe. */
 function findPeriodReport(area, period) {
   const normalized = normalizePeriod(period);
 
@@ -131,9 +131,6 @@ function findPeriodReport(area, period) {
     report.Area === area && reportPeriod(report) === normalized
   ) || null;
 }
-
-const currentExisting = () =>
-  findPeriodReport($("uploadArea").value, $("uploadPeriod").value);
 
 const matchesText = (values, query) =>
   !query || values.join(" ").toLowerCase().includes(query);
@@ -171,7 +168,7 @@ function showView(name) {
 
   if (name === "dashboard") renderDashboard();
   if (["reports", "history", "review"].includes(name)) renderTables();
-  if (name === "upload") renderPeriodSummary();
+  if (name === "upload") refreshUploadState();
 }
 
 function bindNavigation() {
@@ -326,7 +323,7 @@ function renderTables() {
 
   $("reportCount").textContent = `${filtered.length} reportes`;
 
-  /* HISTÓRICO: todos los reportes, del más reciente al más antiguo */
+  /* HISTÓRICO */
   const historyQuery = ($("historySearch").value || "").toLowerCase();
   const historyArea = $("historyArea").value;
   const historyYear = $("historyYear").value;
@@ -358,7 +355,7 @@ function renderTables() {
 }
 
 /* ==========================================================
-   ÁREAS Y FORMULARIO
+   ÁREAS
    ========================================================== */
 
 function populateAreas() {
@@ -381,71 +378,253 @@ function populateAreas() {
     </div>`).join("");
 }
 
-/* Crea el aviso del formulario y la tabla por área, debajo del formulario. */
-function buildUploadExtras() {
-  const form = $("uploadForm");
+/* ==========================================================
+   ESTADO DEL FORMULARIO (un reporte por área y mes)
+   ========================================================== */
 
-  const notice = document.createElement("div");
-  notice.id = "existingNotice";
-  notice.className = "existing-notice hidden";
-  form.insertBefore(notice, form.firstElementChild);
-
-  const summary = document.createElement("article");
-  summary.id = "periodSummary";
-  summary.className = "panel period-summary";
-  $("view-upload").appendChild(summary);
-}
-
-/* Muestra el aviso si el área y periodo ya tienen reporte. */
-function refreshUploadState(prefill = false) {
+function getFormState() {
   const area = $("uploadArea").value;
-  const period = $("uploadPeriod").value;
+  const period = normalizePeriod($("uploadPeriod").value);
   const existing = findPeriodReport(area, period);
-  const notice = $("existingNotice");
-  const button = $("submitReportBtn");
 
   if (!existing) {
-    notice.classList.add("hidden");
-    notice.innerHTML = "";
-  } else {
-    const locked = existing.Estado === "Aprobado";
-    const files = parseReportFiles(existing);
-
-    notice.className = `existing-notice${locked ? " locked" : ""}`;
-    notice.innerHTML = `
-      <i class="fa-solid ${locked ? "fa-lock" : "fa-circle-info"}"></i>
-      <div>
-        <strong>${
-          locked
-            ? `El reporte de ${escapeHtml(area)} ya fue aprobado`
-            : `Ya existe un reporte de ${escapeHtml(area)} para este periodo`
-        }</strong>
-        <span>
-          Presentado por ${escapeHtml(existing.Responsable || "—")}
-          el ${formatDate(existing.FechaPresentacion)} ·
-          ${files.length} archivo(s).
-          ${locked
-            ? "No puede reemplazarse."
-            : "Si lo envías, reemplazará el anterior y sus archivos."}
-        </span>
-      </div>`;
-
-    if (prefill) {
-      $("uploadTitle").value = reportTitle(existing);
-      $("uploadDescription").value = existing.Descripcion || "";
-    }
+    return { area, period, existing: null, approved: false, replacing: false, locked: false };
   }
 
-  setSubmitting(button, false);
+  const approved = existing.Estado === "Aprobado";
+  const replacing = !approved && replaceKey === `${area}|${period}`;
+
+  return {
+    area,
+    period,
+    existing,
+    approved,
+    replacing,
+    locked: !replacing
+  };
 }
 
-/* Tabla con un reporte por área del periodo seleccionado. */
+/* Tarjeta de aviso. Se usa en el candado del formulario y en la tabla. */
+function lockCard(state, actions = "", variant = "") {
+  const { area, period, existing, approved } = state;
+
+  return `
+    <div class="lock-card ${variant} ${approved ? "is-approved" : ""}">
+
+      <div class="lock-icon">
+        <i class="fa-solid ${approved ? "fa-circle-check" : "fa-lock"}"></i>
+      </div>
+
+      <div class="lock-body">
+        <span class="lock-kicker">
+          ${approved ? "Reporte aprobado" : "Reporte ya presentado"}
+        </span>
+
+        <h3>
+          ${approved
+            ? `El reporte de ${escapeHtml(area)} ya fue aprobado`
+            : `Ya existe un reporte de ${escapeHtml(area)} para este periodo`}
+        </h3>
+
+        <p class="lock-period">${escapeHtml(periodLabel(period))}</p>
+
+        <div class="lock-meta">
+          <span>
+            <i class="fa-regular fa-user"></i>
+            Presentado por ${escapeHtml(existing.Responsable || "—")}
+          </span>
+          <span>
+            <i class="fa-regular fa-calendar"></i>
+            ${escapeHtml(formatDate(existing.FechaPresentacion))}
+          </span>
+          <span>
+            <i class="fa-regular fa-file"></i>
+            ${parseReportFiles(existing).length} archivo(s)
+          </span>
+        </div>
+
+        <p class="lock-text">
+          ${approved
+            ? "No puede reemplazarse porque ya fue aprobado."
+            : "Si lo envías, reemplazará el anterior y sus archivos."}
+        </p>
+      </div>
+
+      ${actions ? `<div class="lock-actions">${actions}</div>` : ""}
+    </div>`;
+}
+
+const replaceButton = report => report.Estado === "Aprobado" ? "" : `
+  <button type="button" class="btn btn-outline btn-sm" data-replace-id="${escapeHtml(report.id)}">
+    <i class="fa-solid fa-rotate"></i> Reemplazar
+  </button>`;
+
+const actionButtons = report => `
+  <button type="button" class="row-action" data-detail="${escapeHtml(report.id)}" title="Ver detalle">
+    <i class="fa-regular fa-eye"></i>
+  </button>
+  ${replaceButton(report)}`;
+
+/* Candado sobre todo el formulario, con acceso a la tabla. */
+function renderFormLock(state) {
+  const lock = $("formLock");
+
+  if (!state.locked) {
+    lock.classList.add("hidden");
+    lock.innerHTML = "";
+    return;
+  }
+
+  lock.innerHTML = lockCard(state, `
+    <button type="button" class="btn btn-primary" data-go-summary="${escapeHtml(state.existing.id)}">
+      <i class="fa-solid fa-arrow-down"></i> Ir a la tabla
+    </button>
+    <button type="button" class="btn btn-outline" data-clear-form>
+      Elegir otra área
+    </button>`);
+
+  lock.classList.remove("hidden");
+}
+
+/* Banner que aparece cuando se está reemplazando un reporte. */
+function renderReplaceBanner(state) {
+  const banner = $("replaceBanner");
+
+  if (!state.replacing) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    return;
+  }
+
+  banner.innerHTML = `
+    <i class="fa-solid fa-rotate"></i>
+    <div>
+      <strong>Reemplazando el reporte de ${escapeHtml(state.area)}</strong>
+      <span>${escapeHtml(periodLabel(state.period))}. Al enviar, los archivos anteriores se eliminarán.</span>
+    </div>
+    <button type="button" class="btn btn-outline btn-sm" data-clear-form>Cancelar</button>`;
+
+  banner.classList.remove("hidden");
+}
+
+/* Activa o desactiva el botón de envío según el estado. */
+function setSubmitting(button, loading) {
+  const state = getFormState();
+
+  button.disabled = loading || state.locked;
+
+  if (loading) {
+    button.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Registrando...`;
+    return;
+  }
+
+  button.innerHTML = state.replacing
+    ? `<i class="fa-solid fa-rotate"></i> Reemplazar reporte`
+    : `<i class="fa-solid fa-paper-plane"></i> Registrar reporte`;
+}
+
+/* Recalcula formulario y tabla. Con reveal = true baja a la tabla si está bloqueado. */
+function refreshUploadState({ reveal = false } = {}) {
+  const state = getFormState();
+
+  renderPeriodSummary();
+  renderFormLock(state);
+  renderReplaceBanner(state);
+  setSubmitting($("submitReportBtn"), false);
+
+  if (reveal && state.locked) {
+    revealReport(state.existing.id);
+  }
+}
+
+/* ==========================================================
+   TABLA DEL PERIODO (todas las áreas o historial de un área)
+   ========================================================== */
+
 function renderPeriodSummary() {
   const container = $("periodSummary");
   if (!container) return;
 
-  const period = $("uploadPeriod").value;
+  const state = getFormState();
+  const period = state.period || currentPeriod();
 
+  container.innerHTML = state.area
+    ? areaHistoryHtml(state.area, period, state)
+    : allAreasHtml(period);
+}
+
+function summaryCallout(state) {
+  return `
+    <div id="summaryCallout" class="summary-callout">
+      ${lockCard(state, actionButtons(state.existing), "inline")}
+    </div>`;
+}
+
+function areaHistoryHtml(area, period, state) {
+  const history = reports
+    .filter(r => r.Area === area)
+    .sort((a, b) => reportPeriod(b).localeCompare(reportPeriod(a)));
+
+  const pendingRow = state.existing ? "" : `
+    <tr class="is-pending">
+      <td><strong>${escapeHtml(periodLabel(period))}</strong></td>
+      <td colspan="5" class="muted">Aún no hay reporte para este mes</td>
+      <td class="actions">
+        <button type="button" class="btn btn-primary btn-sm" data-focus-form>
+          <i class="fa-solid fa-plus"></i> Presentar
+        </button>
+      </td>
+    </tr>`;
+
+  const rows = history.map(report => `
+    <tr data-row-id="${escapeHtml(report.id)}"
+        class="${reportPeriod(report) === period ? "is-current" : ""}">
+      <td>${escapeHtml(periodLabel(reportPeriod(report)))}</td>
+      <td>
+        <strong>${escapeHtml(reportTitle(report))}</strong>
+        <small>${escapeHtml(reportCode(report))}</small>
+      </td>
+      <td>
+        <span class="status-pill ${statusClass(report.Estado)}">
+          ${escapeHtml(report.Estado || "Presentado")}
+        </span>
+      </td>
+      <td>${escapeHtml(report.Responsable || "—")}</td>
+      <td>${formatDate(report.FechaPresentacion)}</td>
+      <td>${parseReportFiles(report).length}</td>
+      <td class="actions">${actionButtons(report)}</td>
+    </tr>`).join("");
+
+  return `
+    <div class="panel-heading">
+      <div>
+        <h2>Envíos de ${escapeHtml(area)}</h2>
+        <p>Un reporte por mes · historial del área</p>
+      </div>
+      <button type="button" class="text-btn" data-clear-area>Ver todas las áreas</button>
+    </div>
+
+    ${state.locked ? summaryCallout(state) : ""}
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PERIODO</th>
+            <th>REPORTE</th>
+            <th>ESTADO</th>
+            <th>RESPONSABLE</th>
+            <th>FECHA</th>
+            <th>ARCHIVOS</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>${pendingRow}${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+function allAreasHtml(period) {
   const presented = APP_CONFIG.departments.filter(area =>
     findPeriodReport(area, period)
   ).length;
@@ -455,7 +634,7 @@ function renderPeriodSummary() {
 
     if (!report) {
       return `
-        <tr>
+        <tr class="is-pending">
           <td><strong>${escapeHtml(area)}</strong></td>
           <td><span class="status-pill status-pendiente">Pendiente</span></td>
           <td colspan="3" class="muted">Sin reporte presentado</td>
@@ -467,10 +646,8 @@ function renderPeriodSummary() {
         </tr>`;
     }
 
-    const locked = report.Estado === "Aprobado";
-
     return `
-      <tr>
+      <tr data-row-id="${escapeHtml(report.id)}">
         <td><strong>${escapeHtml(area)}</strong></td>
         <td>
           <span class="status-pill ${statusClass(report.Estado)}">
@@ -480,23 +657,15 @@ function renderPeriodSummary() {
         <td>${escapeHtml(report.Responsable || "—")}</td>
         <td>${formatDate(report.FechaPresentacion)}</td>
         <td>${parseReportFiles(report).length}</td>
-        <td class="actions">
-          <button type="button" class="row-action" data-detail="${escapeHtml(report.id)}" title="Ver detalle">
-            <i class="fa-regular fa-eye"></i>
-          </button>
-          ${locked ? "" : `
-            <button type="button" class="btn btn-outline btn-sm" data-pick-area="${escapeHtml(area)}">
-              <i class="fa-solid fa-rotate"></i> Reemplazar
-            </button>`}
-        </td>
+        <td class="actions">${actionButtons(report)}</td>
       </tr>`;
   }).join("");
 
-  container.innerHTML = `
+  return `
     <div class="panel-heading">
       <div>
-        <h2>Reportes del periodo</h2>
-        <p>${escapeHtml(periodLabel(period))} · un reporte por área</p>
+        <h2>Reportes de ${escapeHtml(periodLabel(period))}</h2>
+        <p>Un reporte por área · selecciona un área para ver su historial</p>
       </div>
       <span class="subtle-tag">${presented} de ${APP_CONFIG.departments.length} áreas</span>
     </div>
@@ -516,6 +685,75 @@ function renderPeriodSummary() {
         <tbody>${rows}</tbody>
       </table>
     </div>`;
+}
+
+/* ==========================================================
+   NAVEGACIÓN HACIA LA TABLA Y EL FORMULARIO
+   ========================================================== */
+
+function revealReport(id) {
+  const row = document.querySelector(`[data-row-id="${CSS.escape(String(id))}"]`);
+  const target = $("summaryCallout") || row || $("periodSummary");
+
+  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  if (row) {
+    row.classList.add("row-flash");
+    setTimeout(() => row.classList.remove("row-flash"), 2600);
+  }
+}
+
+function scrollToForm() {
+  $("uploadForm").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function pickArea(area) {
+  replaceKey = null;
+  $("uploadArea").value = area;
+  refreshUploadState();
+  scrollToForm();
+}
+
+function startReplace(id) {
+  const report = findReport(id);
+
+  if (!report) return;
+
+  if (report.Estado === "Aprobado") {
+    toast("Este reporte ya fue aprobado y no puede reemplazarse.", "error");
+    return;
+  }
+
+  const period = reportPeriod(report);
+
+  replaceKey = `${report.Area}|${period}`;
+
+  $("uploadArea").value = report.Area;
+  $("uploadPeriod").value = period;
+  $("uploadTitle").value = reportTitle(report);
+  $("uploadDescription").value = report.Descripcion || "";
+
+  selectedFiles = [];
+  renderSelectedFiles();
+  refreshUploadState();
+  scrollToForm();
+}
+
+function clearArea() {
+  replaceKey = null;
+  $("uploadArea").value = "";
+  refreshUploadState();
+}
+
+function clearForm() {
+  replaceKey = null;
+  $("uploadArea").value = "";
+  $("uploadTitle").value = "";
+  $("uploadDescription").value = "";
+
+  selectedFiles = [];
+  renderSelectedFiles();
+  refreshUploadState();
 }
 
 /* ==========================================================
@@ -682,7 +920,7 @@ function closeModals() {
 }
 
 /* ==========================================================
-   ACCIONES
+   APROBACIÓN
    ========================================================== */
 
 async function approveReport(button) {
@@ -704,8 +942,7 @@ async function approveReport(button) {
     closeModals();
     renderDashboard();
     renderTables();
-    renderPeriodSummary();
-    refreshUploadState(false);
+    refreshUploadState();
 
   } catch (error) {
     toast(error.message, "error");
@@ -715,39 +952,36 @@ async function approveReport(button) {
   }
 }
 
+/* ==========================================================
+   DELEGACIÓN DE EVENTOS
+   ========================================================== */
+
 function bindTableActions() {
   document.addEventListener("click", async event => {
-    const pickButton = event.target.closest("[data-pick-area]");
+    const target = event.target;
 
-    if (pickButton) {
-      $("uploadArea").value = pickButton.dataset.pickArea;
-      refreshUploadState(true);
-      $("uploadForm").scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
+    const actions = [
+      ["[data-replace-id]", el => startReplace(el.dataset.replaceId)],
+      ["[data-pick-area]", el => pickArea(el.dataset.pickArea)],
+      ["[data-go-summary]", el => revealReport(el.dataset.goSummary)],
+      ["[data-clear-form]", () => clearForm()],
+      ["[data-clear-area]", () => clearArea()],
+      ["[data-focus-form]", () => scrollToForm()],
+      ["[data-preview-index]", el => {
+        const report = findReport(el.dataset.previewReport);
+        if (report) openFilePreview(report, Number(el.dataset.previewIndex));
+      }],
+      ["[data-detail]", el => openDetail(el.dataset.detail)],
+      ["[data-approve]", el => approveReport(el)]
+    ];
 
-    const previewButton = event.target.closest("[data-preview-index]");
+    for (const [selector, handler] of actions) {
+      const el = target.closest(selector);
 
-    if (previewButton) {
-      const report = findReport(previewButton.dataset.previewReport);
-
-      if (report) {
-        openFilePreview(report, Number(previewButton.dataset.previewIndex));
+      if (el) {
+        await handler(el);
+        return;
       }
-      return;
-    }
-
-    const detailButton = event.target.closest("[data-detail]");
-
-    if (detailButton) {
-      openDetail(detailButton.dataset.detail);
-      return;
-    }
-
-    const approveButton = event.target.closest("[data-approve]");
-
-    if (approveButton) {
-      await approveReport(approveButton);
     }
   });
 
@@ -822,11 +1056,14 @@ function bindUpload() {
     renderSelectedFiles();
   });
 
-  $("uploadArea").addEventListener("change", () => refreshUploadState(true));
+  $("uploadArea").addEventListener("change", () => {
+    replaceKey = null;
+    refreshUploadState({ reveal: true });
+  });
 
   $("uploadPeriod").addEventListener("change", () => {
-    refreshUploadState(true);
-    renderPeriodSummary();
+    replaceKey = null;
+    refreshUploadState({ reveal: true });
   });
 
   $("uploadForm").addEventListener("submit", submitReport);
@@ -858,24 +1095,7 @@ const setProgress = percentage =>
 const setProgressText = text =>
   ($("uploadProgressText").textContent = text);
 
-/* El botón cambia según el estado: registrar, reemplazar o bloqueado. */
-function setSubmitting(button, loading) {
-  const existing = currentExisting();
-  const locked = existing?.Estado === "Aprobado";
-
-  button.disabled = loading || locked;
-
-  if (loading) {
-    button.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Registrando...`;
-    return;
-  }
-
-  button.innerHTML = existing
-    ? `<i class="fa-solid fa-rotate"></i> Reemplazar reporte`
-    : `<i class="fa-solid fa-paper-plane"></i> Registrar reporte`;
-}
-
-/* Elimina los archivos del reporte anterior que ya no se usan. */
+/* Elimina de SharePoint los archivos del reporte anterior. */
 async function removeOldFiles(report, newFiles) {
   const keep = new Set(newFiles.map(file => file.id).filter(Boolean));
 
@@ -908,18 +1128,20 @@ async function removeOldFiles(report, newFiles) {
 async function submitReport(event) {
   event.preventDefault();
 
-  const area = $("uploadArea").value;
-  const period = $("uploadPeriod").value;
+  const state = getFormState();
   const title = $("uploadTitle").value.trim();
   const description = $("uploadDescription").value.trim();
-  const existing = findPeriodReport(area, period);
 
-  if (!area || !period || !title) {
+  if (!state.area || !state.period || !title) {
     return toast("Completa los campos obligatorios.", "error");
   }
 
-  if (existing?.Estado === "Aprobado") {
+  if (state.approved) {
     return toast("Este reporte ya fue aprobado y no puede reemplazarse.", "error");
+  }
+
+  if (state.locked) {
+    return toast("Este periodo ya tiene un reporte. Usa Reemplazar en la tabla.", "error");
   }
 
   if (!selectedFiles.length) {
@@ -928,9 +1150,9 @@ async function submitReport(event) {
 
   if (!validateFiles()) return;
 
-  if (existing && !confirm(
-    `Ya existe un reporte de ${area} para ${periodLabel(period)}.\n\n` +
-    "¿Deseas reemplazarlo? Los archivos anteriores se moverán a la papelera de SharePoint."
+  if (state.replacing && !confirm(
+    `Vas a reemplazar el reporte de ${state.area} para ${periodLabel(state.period)}.\n\n` +
+    "Los archivos anteriores se eliminarán de SharePoint. ¿Continuar?"
   )) {
     return;
   }
@@ -942,8 +1164,8 @@ async function submitReport(event) {
   setProgress(0);
 
   try {
-    const [year, month] = period.split("-");
-    const relativeFolder = `${year}/${month}/${area.replace(/[^\w-]/g, "_")}`;
+    const [year, month] = state.period.split("-");
+    const relativeFolder = `${year}/${month}/${state.area.replace(/[^\w-]/g, "_")}`;
     const folder = [APP_CONFIG.sharepoint.rootFolder, relativeFolder].join("/");
 
     setProgressText("Preparando carpetas en SharePoint...");
@@ -975,8 +1197,8 @@ async function submitReport(event) {
 
     const fields = {
       Title: title,
-      Area: area,
-      Periodo: period,
+      Area: state.area,
+      Periodo: state.period,
       Responsable: currentUser?.displayName || "Usuario",
       CorreoResponsable: currentUser?.mail || currentUser?.userPrincipalName || "",
       FechaPresentacion: new Date().toISOString(),
@@ -985,8 +1207,9 @@ async function submitReport(event) {
       ArchivosJSON: JSON.stringify(uploadedFiles)
     };
 
-    if (existing) {
-      await GraphService.updateReportRecord(existing.id, fields);
+    if (state.existing) {
+      await GraphService.updateReportRecord(state.existing.id, fields);
+      await removeOldFiles(state.existing, uploadedFiles);
     } else {
       await GraphService.createReportRecord({
         ...fields,
@@ -994,19 +1217,17 @@ async function submitReport(event) {
       });
     }
 
-    if (existing) {
-      await removeOldFiles(existing, uploadedFiles);
-    }
-
     setProgress(100);
     setProgressText("Registro completado.");
 
     toast(
-      existing
+      state.existing
         ? "Reporte reemplazado correctamente."
         : "Reporte registrado correctamente.",
       "success"
     );
+
+    replaceKey = null;
 
     $("uploadForm").reset();
     $("uploadPeriod").value = selectedPeriodValue();
@@ -1023,6 +1244,29 @@ async function submitReport(event) {
   } finally {
     setSubmitting(button, false);
   }
+}
+
+/* ==========================================================
+   CONSTRUCCIÓN DE ELEMENTOS DEL FORMULARIO
+   ========================================================== */
+
+function buildUploadExtras() {
+  const form = $("uploadForm");
+
+  const banner = document.createElement("div");
+  banner.id = "replaceBanner";
+  banner.className = "replace-banner hidden";
+  form.insertBefore(banner, form.firstElementChild);
+
+  const lock = document.createElement("div");
+  lock.id = "formLock";
+  lock.className = "form-lock hidden";
+  form.appendChild(lock);
+
+  const summary = document.createElement("article");
+  summary.id = "periodSummary";
+  summary.className = "panel period-summary";
+  $("view-upload").appendChild(summary);
 }
 
 /* ==========================================================
@@ -1125,8 +1369,7 @@ async function loadReports() {
 
   renderDashboard();
   renderTables();
-  renderPeriodSummary();
-  refreshUploadState(false);
+  refreshUploadState();
 }
 
 document.addEventListener("DOMContentLoaded", initializeApp);
