@@ -10,7 +10,8 @@ window.APP_CONFIG = {
       ".xls", ".xlsx",
       ".ppt", ".pptx",
       ".png", ".jpg", ".jpeg",
-      ".csv"
+      ".csv",
+      ".pbix", ".pbit", ".pbiviz"
     ]
   },
 
