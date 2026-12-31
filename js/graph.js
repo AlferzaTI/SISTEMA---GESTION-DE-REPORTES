@@ -1,164 +1,110 @@
-
 window.GraphService = (() => {
 
   const cfg = () => window.APP_CONFIG;
-
   const base = () => cfg().graph.baseUrl;
+  const CHUNK_SIZE = 5 * 1024 * 1024; // múltiplo de 320 KiB, requerido por Graph
 
-  // =========================================================
-  // UTILIDADES
-  // =========================================================
+  /* ---------- Utilidades ---------- */
 
-  function encodePath(path) {
-    return String(path || "")
+  const encodePath = path =>
+    String(path || "")
       .split("/")
       .filter(Boolean)
-      .map(segment => encodeURIComponent(segment))
+      .map(encodeURIComponent)
       .join("/");
-  }
 
-  function normalizeName(value) {
-    return String(value || "")
+  const normalizeName = value =>
+    String(value || "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/\\/g, "/")
       .replace(/\/+$/, "")
       .trim()
       .toLowerCase();
-  }
 
-  function getErrorMessage(error) {
-    return error?.message || String(error);
-  }
+  const errorText = error => error?.message || String(error);
 
-  // =========================================================
-  // PETICIONES A MICROSOFT GRAPH
-  // =========================================================
+  /* ---------- Peticiones a Microsoft Graph ---------- */
 
   async function request(path, options = {}, scopes = cfg().graph.scopes) {
-
     const token = await AuthService.getToken(scopes);
 
     if (!token) {
-      throw new Error(
-        "Microsoft requiere autenticación adicional. Vuelve a intentarlo."
-      );
+      throw new Error("Microsoft requiere autenticación adicional. Vuelve a intentarlo.");
     }
 
     const headers = new Headers(options.headers || {});
-
     headers.set("Authorization", `Bearer ${token}`);
 
-    if (
-      options.body &&
-      !(options.body instanceof Blob) &&
-      !(options.body instanceof ArrayBuffer) &&
-      !headers.has("Content-Type")
-    ) {
+    const isBinary =
+      options.body instanceof Blob ||
+      options.body instanceof ArrayBuffer;
+
+    if (options.body && !isBinary && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
 
-    const url = path.startsWith("https://")
-      ? path
-      : `${base()}${path}`;
+    const url = path.startsWith("https://") ? path : `${base()}${path}`;
 
-    const response = await fetch(url, {
-      ...options,
-      headers
-    });
+    const response = await fetch(url, { ...options, headers });
 
     if (!response.ok) {
-
-      let detail = "";
+      let detail = response.statusText;
 
       try {
         const data = await response.json();
         detail = data.error?.message || JSON.stringify(data);
-      } catch {
-        detail = response.statusText;
-      }
+      } catch {}
 
-      throw new Error(
-        `Microsoft Graph (${response.status}): ${detail}`
-      );
+      throw new Error(`Microsoft Graph (${response.status}): ${detail}`);
     }
 
-    if (response.status === 204) {
-      return null;
-    }
+    if (response.status === 204) return null;
 
-    const contentType =
-      response.headers.get("content-type") || "";
+    const isJson = (response.headers.get("content-type") || "")
+      .includes("application/json");
 
-    if (contentType.includes("application/json")) {
-      return response.json();
-    }
-
-    return response;
+    return isJson ? response.json() : response;
   }
 
   async function requestAllPages(path) {
-
-    let nextUrl = path;
     const results = [];
+    let next = path;
 
-    while (nextUrl) {
-
-      const data = await request(nextUrl);
-
+    while (next) {
+      const data = await request(next);
       results.push(...(data.value || []));
-
-      nextUrl = data["@odata.nextLink"] || null;
+      next = data["@odata.nextLink"] || null;
     }
 
     return results;
   }
 
-  // =========================================================
-  // RESOLVER SITIO SHAREPOINT
-  // =========================================================
+  /* ---------- Sitio, biblioteca y listas ---------- */
 
   async function resolveSite() {
+    const sp = cfg().sharepoint;
 
-    if (cfg().sharepoint.siteId) {
-      return cfg().sharepoint.siteId;
+    if (sp.siteId) return sp.siteId;
+
+    if (!sp.hostname || !sp.sitePath) {
+      throw new Error("Completa hostname y sitePath en config.js.");
     }
 
-    const host = cfg().sharepoint.hostname;
-    const sitePath = cfg().sharepoint.sitePath;
-
-    if (!host || !sitePath) {
-      throw new Error(
-        "Completa hostname y sitePath en config.js."
-      );
-    }
-
-    const data = await request(
-      `/sites/${host}:${sitePath}`
-    );
+    const data = await request(`/sites/${sp.hostname}:${sp.sitePath}`);
 
     if (!data.id) {
-      throw new Error(
-        "Microsoft Graph no devolvió el identificador del sitio TI."
-      );
+      throw new Error("Microsoft Graph no devolvió el identificador del sitio TI.");
     }
 
-    cfg().sharepoint.siteId = data.id;
-
-    console.log("Sitio SharePoint identificado:", data);
-
+    sp.siteId = data.id;
     return data.id;
   }
 
-  // =========================================================
-  // RESOLVER BIBLIOTECA DOCUMENTOS COMPARTIDOS
-  // =========================================================
-
   async function resolveDrive() {
+    const sp = cfg().sharepoint;
 
-    if (cfg().sharepoint.driveId) {
-      return cfg().sharepoint.driveId;
-    }
+    if (sp.driveId) return sp.driveId;
 
     const siteId = await resolveSite();
 
@@ -168,13 +114,12 @@ window.GraphService = (() => {
 
     if (!drives.length) {
       throw new Error(
-        "Microsoft Graph no devolvió bibliotecas para el sitio TI. " +
-        "Comprueba los permisos de SharePoint y el acceso de tu cuenta."
+        "Microsoft Graph no devolvió bibliotecas para el sitio TI. Revisa los permisos de SharePoint."
       );
     }
 
-    const configuredName =
-      cfg().sharepoint.driveName || "Documentos compartidos";
+    const configuredName = sp.driveName || "Documentos compartidos";
+    const expected = normalizeName(configuredName);
 
     const aliases = [
       configuredName,
@@ -183,91 +128,33 @@ window.GraphService = (() => {
       "Documents"
     ].map(normalizeName);
 
-    // También se comprueba la URL real de la biblioteca.
-    const expectedFolder = normalizeName(configuredName);
+    const decodedUrl = item =>
+      normalizeName(decodeURIComponent(item.webUrl || ""));
 
-    let drive = drives.find(item => {
-
-      const driveName = normalizeName(item.name);
-
-      const url = decodeURIComponent(
-        String(item.webUrl || "")
-      );
-
-      const urlParts = normalizeName(url)
-        .split("/")
-        .filter(Boolean);
-
-      const urlLastPart = urlParts[urlParts.length - 1] || "";
-
-      return (
-        aliases.includes(driveName) ||
-        urlLastPart === expectedFolder
-      );
-    });
-
-    // Si no hay coincidencia, se comprueba si alguna URL
-    // contiene exactamente el nombre configurado.
-    if (!drive) {
-
-      drive = drives.find(item => {
-
-        const url = normalizeName(
-          decodeURIComponent(item.webUrl || "")
-        );
-
-        return url.includes(`/${expectedFolder}`);
-      });
-    }
+    const drive =
+      drives.find(item => {
+        const lastPart = decodedUrl(item).split("/").filter(Boolean).pop() || "";
+        return aliases.includes(normalizeName(item.name)) || lastPart === expected;
+      }) ||
+      drives.find(item => decodedUrl(item).includes(`/${expected}`));
 
     if (!drive) {
-
-      const available = drives.map(item => ({
-        nombre: item.name,
-        tipo: item.driveType,
-        url: item.webUrl,
-        id: item.id
-      }));
-
-      console.error(
-        "Bibliotecas disponibles en SharePoint:",
-        available
-      );
-
       throw new Error(
         `No se encontró la biblioteca "${configuredName}". ` +
-        `Bibliotecas detectadas: ${
-          drives.map(d => d.name).join(", ")
-        }. Revisa el nombre en config.js.`
+        `Bibliotecas detectadas: ${drives.map(d => d.name).join(", ")}. Revisa el nombre en config.js.`
       );
     }
 
     if (drive.driveType !== "documentLibrary") {
-      throw new Error(
-        `La biblioteca "${drive.name}" no es una biblioteca de documentos.`
-      );
+      throw new Error(`La biblioteca "${drive.name}" no es una biblioteca de documentos.`);
     }
 
-    cfg().sharepoint.driveId = drive.id;
-
-    console.log("Biblioteca SharePoint identificada:", {
-      nombre: drive.name,
-      id: drive.id,
-      url: drive.webUrl
-    });
-
+    sp.driveId = drive.id;
     return drive.id;
   }
 
-  // =========================================================
-  // RESOLVER LISTAS SHAREPOINT
-  // =========================================================
-
   async function resolveList(listName, configuredId = "") {
-
-    if (configuredId) {
-      return configuredId;
-    }
+    if (configuredId) return configuredId;
 
     const siteId = await resolveSite();
 
@@ -275,29 +162,14 @@ window.GraphService = (() => {
       `/sites/${siteId}/lists?$select=id,displayName,name`
     );
 
-    const target = lists.find(list => {
-
-      return (
-        normalizeName(list.displayName) === normalizeName(listName) ||
-        normalizeName(list.name) === normalizeName(listName)
-      );
-
-    });
+    const target = lists.find(list =>
+      normalizeName(list.displayName) === normalizeName(listName) ||
+      normalizeName(list.name) === normalizeName(listName)
+    );
 
     if (!target) {
-
-      console.error(
-        "Listas disponibles:",
-        lists.map(list => ({
-          displayName: list.displayName,
-          name: list.name,
-          id: list.id
-        }))
-      );
-
       throw new Error(
-        `No se encontró la lista "${listName}" en SharePoint. ` +
-        "Debes crearla o verificar su nombre."
+        `No se encontró la lista "${listName}" en SharePoint. Debes crearla o verificar su nombre.`
       );
     }
 
@@ -305,34 +177,21 @@ window.GraphService = (() => {
   }
 
   async function resolveReportsList() {
+    const sp = cfg().sharepoint;
 
-    const id = await resolveList(
-      cfg().sharepoint.reportsListName,
-      cfg().sharepoint.reportsListId
-    );
-
-    cfg().sharepoint.reportsListId = id;
-
-    return id;
+    sp.reportsListId = await resolveList(sp.reportsListName, sp.reportsListId);
+    return sp.reportsListId;
   }
 
-  // =========================================================
-  // USUARIO ACTUAL
-  // =========================================================
+  /* ---------- Usuario ---------- */
 
-  async function getCurrentUser() {
-
-    return request(
-      "/me?$select=id,displayName,mail,userPrincipalName"
-    );
+  function getCurrentUser() {
+    return request("/me?$select=id,displayName,mail,userPrincipalName");
   }
 
-  // =========================================================
-  // REPORTES
-  // =========================================================
+  /* ---------- Reportes (lista RegistroReportes) ---------- */
 
   async function listReports() {
-
     if (cfg().demoMode) {
       return window.DemoData?.reports || [];
     }
@@ -346,81 +205,64 @@ window.GraphService = (() => {
 
     return items
       .map(item => ({
-        id: item.id,
         ...item.fields,
+        id: item.id,
         createdDateTime: item.createdDateTime,
         lastModifiedDateTime: item.lastModifiedDateTime
       }))
-      .sort((a, b) => {
-
-        return new Date(b.createdDateTime || 0) -
-          new Date(a.createdDateTime || 0);
-
-      });
+      .sort((a, b) =>
+        new Date(b.createdDateTime || 0) - new Date(a.createdDateTime || 0)
+      );
   }
 
   async function createReportRecord(fields) {
-
     const siteId = await resolveSite();
     const listId = await resolveReportsList();
 
-    return request(
-      `/sites/${siteId}/lists/${listId}/items`,
-      {
-        method: "POST",
-        body: JSON.stringify({ fields })
-      }
-    );
+    return request(`/sites/${siteId}/lists/${listId}/items`, {
+      method: "POST",
+      body: JSON.stringify({ fields })
+    });
   }
 
-  // =========================================================
-  // CREAR CARPETAS AUTOMÁTICAMENTE
-  // =========================================================
+  /* Solo cambia Estado. Si se pasa una observación, también actualiza Descripcion. */
+  async function updateReportStatus(itemId, status, observation) {
+    const siteId = await resolveSite();
+    const listId = await resolveReportsList();
+
+    const fields = { Estado: status };
+
+    if (observation !== undefined) {
+      fields.Descripcion = observation;
+    }
+
+    return request(`/sites/${siteId}/lists/${listId}/items/${itemId}/fields`, {
+      method: "PATCH",
+      body: JSON.stringify(fields)
+    });
+  }
+
+  /* ---------- Carpetas y archivos ---------- */
 
   async function createFolderIfMissing(folderPath) {
-
     const driveId = await resolveDrive();
 
-    const segments = String(folderPath || "")
-      .split("/")
-      .filter(Boolean);
+    let current = "";
 
-    let currentPath = "";
-
-    for (const segment of segments) {
-
-      currentPath = currentPath
-        ? `${currentPath}/${segment}`
-        : segment;
-
-      const encoded = encodePath(currentPath);
+    for (const segment of String(folderPath || "").split("/").filter(Boolean)) {
+      const parent = current;
+      current = current ? `${current}/${segment}` : segment;
 
       try {
-
-        // Comprobar si la carpeta ya existe.
-        await request(
-          `/drives/${driveId}/root:/${encoded}`
-        );
-
+        await request(`/drives/${driveId}/root:/${encodePath(current)}`);
       } catch (error) {
+        if (!errorText(error).includes("(404)")) throw error;
 
-        if (!getErrorMessage(error).includes("(404)")) {
-          throw error;
-        }
-
-        const parentPath = currentPath.includes("/")
-          ? currentPath.substring(
-              0,
-              currentPath.lastIndexOf("/")
-            )
-          : "";
-
-        const endpoint = parentPath
-          ? `/drives/${driveId}/root:/${encodePath(parentPath)}:/children`
+        const endpoint = parent
+          ? `/drives/${driveId}/root:/${encodePath(parent)}:/children`
           : `/drives/${driveId}/root/children`;
 
         try {
-
           await request(endpoint, {
             method: "POST",
             body: JSON.stringify({
@@ -429,53 +271,26 @@ window.GraphService = (() => {
               "@microsoft.graph.conflictBehavior": "fail"
             })
           });
-
         } catch (createError) {
-
-          // Si otra operación creó la carpeta simultáneamente,
-          // comprobar que realmente exista.
-          if (!getErrorMessage(createError).includes("(409)")) {
-            throw createError;
-          }
-
-          await request(
-            `/drives/${driveId}/root:/${encoded}`
-          );
+          // 409: otra operación ya creó la carpeta.
+          if (!errorText(createError).includes("(409)")) throw createError;
         }
       }
     }
   }
 
-  // =========================================================
-  // SUBIR ARCHIVOS A SHAREPOINT
-  // =========================================================
-
   async function uploadFile(file, relativeFolder = "", onProgress) {
-
-    if (!file || !(file instanceof Blob)) {
+    if (!(file instanceof Blob)) {
       throw new Error("El archivo seleccionado no es válido.");
     }
 
     const driveId = await resolveDrive();
 
-    const safeName = file.name.replace(
-      /[\\/:*?"<>|#%{}~&]/g,
-      "_"
-    );
-
-    const folder = [
-      cfg().sharepoint.rootFolder,
-      relativeFolder
-    ].filter(Boolean).join("/");
-
-    // Asegurar que la carpeta raíz y sus subcarpetas existan.
-    await createFolderIfMissing(folder);
-
-    const encodedFolder = encodePath(folder);
-    const encodedName = encodeURIComponent(safeName);
+    const safeName = file.name.replace(/[\\/:*?"<>|#%{}~&]/g, "_");
+    const folder = [cfg().sharepoint.rootFolder, relativeFolder].filter(Boolean).join("/");
 
     const endpoint =
-      `/drives/${driveId}/root:/${encodedFolder}/${encodedName}:/createUploadSession`;
+      `/drives/${driveId}/root:/${encodePath(folder)}/${encodeURIComponent(safeName)}:/createUploadSession`;
 
     const session = await request(endpoint, {
       method: "POST",
@@ -487,197 +302,98 @@ window.GraphService = (() => {
       })
     });
 
-    const uploadUrl = session.uploadUrl;
-
-    if (!uploadUrl) {
-      throw new Error(
-        "Microsoft Graph no devolvió la URL de carga del archivo."
-      );
+    if (!session?.uploadUrl) {
+      throw new Error("Microsoft Graph no devolvió la URL de carga del archivo.");
     }
-
-    // 5 MiB es múltiplo de 320 KiB.
-    const chunkSize = 5 * 1024 * 1024;
 
     let start = 0;
     let uploadedItem = null;
 
     while (start < file.size) {
+      const end = Math.min(start + CHUNK_SIZE, file.size);
 
-      const end = Math.min(
-        start + chunkSize,
-        file.size
-      );
-
-      const chunk = file.slice(start, end);
-
-      // La URL de carga ya está autorizada por Microsoft.
-      // No enviar el token Graph a esta petición.
-      const response = await fetch(uploadUrl, {
+      // La URL de carga ya está autorizada: no se envía el token.
+      const response = await fetch(session.uploadUrl, {
         method: "PUT",
         headers: {
-          "Content-Range":
-            `bytes ${start}-${end - 1}/${file.size}`
+          "Content-Range": `bytes ${start}-${end - 1}/${file.size}`
         },
-        body: chunk
+        body: file.slice(start, end)
       });
 
       if (!response.ok && response.status !== 202) {
-
         let message = response.statusText;
 
         try {
-          const data = await response.json();
-          message = data.error?.message || message;
+          message = (await response.json()).error?.message || message;
         } catch {}
 
-        throw new Error(
-          `Error cargando "${file.name}": ${message}`
-        );
+        throw new Error(`Error cargando "${file.name}": ${message}`);
       }
 
-      if (
-        response.status === 200 ||
-        response.status === 201
-      ) {
+      if (response.status === 200 || response.status === 201) {
         uploadedItem = await response.json();
       }
 
       start = end;
-
-      if (typeof onProgress === "function") {
-
-        onProgress(
-          Math.round((start / file.size) * 100)
-        );
-
-      }
+      onProgress?.(Math.round((start / file.size) * 100));
     }
 
-    return uploadedItem || {
-      name: safeName,
-      size: file.size
-    };
+    return uploadedItem || { name: safeName, size: file.size };
   }
 
-  // =========================================================
-  // VISTA PREVIA
-  // =========================================================
+  async function listDriveFiles(folderPath = "") {
+    const driveId = await resolveDrive();
 
-  async function getPreview(itemId) {
+    const fullPath = [cfg().sharepoint.rootFolder, folderPath].filter(Boolean).join("/");
+
+    const endpoint = fullPath
+      ? `/drives/${driveId}/root:/${encodePath(fullPath)}:/children`
+      : `/drives/${driveId}/root/children`;
+
+    return requestAllPages(`${endpoint}?$top=200`);
+  }
+
+  /* Vista previa temporal de Microsoft. La URL no se guarda. */
+  async function getFilePreviewUrl(itemId) {
+    if (!itemId) {
+      throw new Error("Este documento no tiene identificador en SharePoint.");
+    }
 
     const driveId = await resolveDrive();
 
-    return request(
+    const preview = await request(
       `/drives/${driveId}/items/${itemId}/preview`,
       {
         method: "POST",
         body: JSON.stringify({})
       }
     );
-  }
 
-  // =========================================================
-  // ACTUALIZAR ESTADO DE REPORTE
-  // =========================================================
-
-  async function updateReportStatus(
-    itemId,
-    status,
-    observation = ""
-  ) {
-
-    const siteId = await resolveSite();
-    const listId = await resolveReportsList();
-
-    return request(
-      `/sites/${siteId}/lists/${listId}/items/${itemId}/fields`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({
-          Estado: status,
-          Descripcion: observation
-        })
-      }
-    );
-  }
-
-  // =========================================================
-  // LISTAR ARCHIVOS DE SHAREPOINT
-  // =========================================================
-
-  async function listDriveFiles(folderPath = "") {
-
-    const driveId = await resolveDrive();
-
-    const fullPath = [
-      cfg().sharepoint.rootFolder,
-      folderPath
-    ].filter(Boolean).join("/");
-
-    const endpoint = fullPath
-      ? `/drives/${driveId}/root:/${encodePath(fullPath)}:/children`
-      : `/drives/${driveId}/root/children`;
-
-    return requestAllPages(
-      `${endpoint}?$top=200`
-    );
-  }
-
-
-  async function getFilePreviewUrl(itemId) {
-  const driveId = APP_CONFIG.sharepoint.driveId;
-
-  if (!driveId || !itemId) {
-    throw new Error(
-      "Falta el identificador del documento en SharePoint."
-    );
-  }
-
-  const preview = await request(
-    `/drives/${driveId}/items/${itemId}/preview`,
-    {
-      method: "POST",
-      body: JSON.stringify({})
+    if (!preview?.getUrl) {
+      throw new Error("SharePoint no devolvió una vista previa para este archivo.");
     }
-  );
 
-  if (!preview?.getUrl) {
-    throw new Error(
-      "SharePoint no devolvió una vista previa para este archivo."
-    );
+    return preview.getUrl;
   }
 
-  return preview.getUrl;
-}
-
-  // =========================================================
-  // EXPORTAR FUNCIONES
-  // =========================================================
+  /* ---------- API pública ---------- */
 
   return {
-
     request,
     requestAllPages,
-
     resolveSite,
     resolveDrive,
-
     resolveList,
     resolveReportsList,
-
     getCurrentUser,
-
     listReports,
     createReportRecord,
-
+    updateReportStatus,
     createFolderIfMissing,
     uploadFile,
-
-    getPreview,
-    updateReportStatus,
-
-    listDriveFiles
-
+    listDriveFiles,
+    getFilePreviewUrl
   };
 
 })();
