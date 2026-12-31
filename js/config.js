@@ -60,7 +60,13 @@ window.APP_CONFIG = {
     "TI",
     "Contabilidad",
     "Finanzas",
-    "Marketing"
+    "Ventas y Marketing",
+    "Legal",
+    "Logistica",
+    "Capital",
+    "Diseño",
+    "Postventa"
+
   ],
 
   demoMode: false
