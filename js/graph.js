@@ -377,6 +377,28 @@ window.GraphService = (() => {
     return preview.getUrl;
   }
 
+    /* Actualiza los campos de un registro existente (reemplazo de reporte). */
+  async function updateReportRecord(itemId, fields) {
+    const siteId = await resolveSite();
+    const listId = await resolveReportsList();
+
+    return request(`/sites/${siteId}/lists/${listId}/items/${itemId}/fields`, {
+      method: "PATCH",
+      body: JSON.stringify(fields)
+    });
+  }
+
+  /* Elimina un archivo de SharePoint (queda en la papelera de la biblioteca). */
+  async function deleteDriveItem(itemId) {
+    if (!itemId) return null;
+
+    const driveId = await resolveDrive();
+
+    return request(`/drives/${driveId}/items/${itemId}`, {
+      method: "DELETE"
+    });
+  }
+
   /* ---------- API pública ---------- */
 
   return {
