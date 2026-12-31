@@ -42,7 +42,7 @@ window.APP_CONFIG = {
 
       rootFolder: "SISTEMA ALFERZA - GESTION DE REPORTES",
 
-      reportsListId: "",
+      reportsListId: "a8ae3330-13ed-47ef-a903-a36d48191c7b",
       reportsListName: "RegistroReportes"
   },
 
